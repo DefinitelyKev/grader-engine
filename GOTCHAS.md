@@ -1,0 +1,34 @@
+# Gotchas
+
+Non-obvious traps in grader-engine. Search here before debugging anything odd.
+
+## Data and video
+
+### LeRobot `to_timestamp` is exclusive: the frame at it belongs to the next episode (6 Dec 2026)
+- **See:** the last extracted frame of a successful SO-101 episode shows the brick back on the table, so a vision judge would call every success a failure.
+- **Cause:** LeRobot v3 packs many episodes into one video file, and an episode spans `[from_timestamp, to_timestamp)`. Sampling at `to_s - 0.001` picks the next frame (`to_s`), which is the next episode's first frame after the scene reset. Seen on `lerobot/svla_so101_pickplace` episode 3: 32.733 s is the reset, 32.700 s is the brick in the box.
+- **Fix:** `judges/frames.py` `extract_frames` stops at `end - 1/fps`, using the stream's frame rate. Keep any new video code on the same rule.
+
+## Statistics
+
+### Several labelling rounds must be combined as phases, not pooled or replaced (7 Dec 2026)
+- **See:** pooling every label with its own round's weight made 60 labels give a wider interval than 30 (weights summed to about 1.5 times the episode count). Scoring only the newest round, with earlier labels as known values, wasted them: ±10% at 120 labels against ±7.4% now.
+- **Cause:** each round samples only from what is still unlabelled, so each round is its own unbiased estimate of the total over the episodes it covers. Pooling counts the population once per round; keeping only the last round throws the others' information away.
+- **Fix:** `stats/estimators.py` `Design` holds one `Phase` per round (labels from before the round are known, `pi = 1`) and averages the phases per coverage stratum with weights fixed by the design, `1 / sum((1 - pi) / pi)` over candidates. `measure/data.py` `_design` builds it. Never choose the phase weights from the labels, or the average stops being unbiased.
+
+### Choosing the judge signal by smallest estimated variance breaks coverage (7 Dec 2026)
+- **See:** with three candidate signals (raw judges, calibrated judges, calibrated judges plus conditions), picking the one with the smallest estimated variance gave 93% coverage over 400 simulations, against 95% for any fixed choice, at the same width.
+- **Cause:** the variance estimates are noisy, so the minimum is biased low: the pick favours whichever signal happened to look best on these labels.
+- **Fix:** `measure/predict.py` `build_predictor` always uses the fullest calibrated model it can fit, else the best raw judge. `improve/judges.py` still reports what every signal is worth.
+
+### Do not fit the judge weight (lambda) inside a slice (6 Dec 2026)
+- **See:** the cylinder slice read 4% success when the truth was 24%.
+- **Cause:** a slice holds few randomly sampled labels. When those are all failures the estimated variance at lambda 0 is near zero, so variance-minimising lambda dropped the judge.
+- **Fix:** `analyze/slices.py` fits lambda once on the whole scope (`scope_lambda`) and reuses it in every slice and gate check.
+
+## Tooling
+
+### Running Python from inside `src/grader_engine` breaks the standard library
+- **See:** `python -c "import av, PIL"` segfaults (exit 139) when the working directory is `src/grader_engine`.
+- **Cause:** `python -c` puts the working directory on `sys.path`, and `grader_engine/types.py` shadows the standard `types` module.
+- **Fix:** run Python from the repo root (or with `-I`).
