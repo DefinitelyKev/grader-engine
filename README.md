@@ -75,6 +75,8 @@ AI agents and RL environments use `import-jsonl` with one episode per line (`id`
 
 A call took about 9 seconds; Claude Code reported an API-equivalent cost of about $0.20 each, which the Max plan covers. This proves the pipeline end to end (import, exclusive-end frame extraction, the headless judge, null tests, audit), not the judge's accuracy: teleoperated demonstrations contain no real failures, so the false-accept rate is still unknown. Measuring it needs policy rollouts with real failures, which is the next step.
 
+A second, harder benchmark of real failures is written up in `docs/judge-benchmark.md`: on a tea-bag task, Sonnet and Opus pass about three quarters of the episodes recorded as failures while Haiku passes none, and which is right waits on human labels.
+
 ## Development
 
 ```bash
@@ -86,4 +88,4 @@ A call took about 9 seconds; Claude Code reported an API-equivalent cost of abou
 
 CI runs the tests, Black and mypy on Linux and Windows on every push, then builds the package and runs the installed wheel. To release, bump `version` in `pyproject.toml` and push a matching tag (`git tag v0.1.0 && git push origin v0.1.0`); `.github/workflows/release.yml` publishes to PyPI by trusted publishing, once a pending publisher for this repository is set up on pypi.org.
 
-Docs: `docs/design.md` (what and why), `docs/architecture.md` (components and dependencies), `docs/system-design.md` (schema, algorithms, workflows, failure modes).
+Docs: `docs/design.md` (what and why), `docs/architecture.md` (components and dependencies), `docs/system-design.md` (schema, algorithms, workflows, failure modes), `docs/judge-benchmark.md` (Claude judges on real SO-101 failures).
