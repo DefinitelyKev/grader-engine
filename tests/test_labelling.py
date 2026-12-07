@@ -32,7 +32,7 @@ def server(ws, tmp_path) -> Iterator[tuple[str, LabelServer]]:
         for i in range(2)
     ] + [Episode("other", "stack", "ckpt-2")]
     ws.add_episodes(eps)
-    ws.add_verdicts([Verdict("e0", "vlm", "1", True, 0.9)])
+    ws.add_verdicts([Verdict("e0", "vlm", passed=True, score=0.9)])
     ws.add_labels([Label("e1", True, "someone-else")])
     app = LabelServer(ws.root, scope_queue(ws, Scope("ckpt")), "kevin")
     httpd = serve(app, port=0)
@@ -140,9 +140,30 @@ def test_round_queue_follows_propose_labels(ws):
     with pytest.raises(ValueError, match="propose-labels"):
         round_queue(ws)
     ws.add_episodes([Episode(f"r{i}", "t", "p") for i in range(10)])
-    ws.add_verdicts([Verdict(f"r{i}", "j", "1", i % 2 == 0, 0.3 + 0.04 * i) for i in range(10)])
+    ws.add_verdicts([Verdict(f"r{i}", "j", passed=i % 2 == 0, score=0.3 + 0.04 * i) for i in range(10)])
     prop = propose_labels(ws, Scope("p"), budget=4, seed=1)
     q = round_queue(ws)
     assert q.title == f"round {prop.round_id}" and sorted(q.episode_ids) == sorted(prop.episode_ids)
     with pytest.raises(ValueError):
         round_queue(ws, 99)
+
+
+def test_disputed_queue_orders_by_how_many_judges_disagree(ws):
+    from grader_engine.labelling import disputed_queue
+
+    ws.add_episodes([Episode(i, "t", "p") for i in ("a", "b", "c", "d")])
+    ws.add_labels([Label(i, False, "dataset") for i in ("a", "b", "c")])
+    ws.add_verdicts(
+        [
+            Verdict("a", "j1", passed=True, score=0.8),
+            Verdict("b", "j1", passed=True, score=0.8),
+            Verdict("b", "j2", passed=True, score=0.7),
+            Verdict("c", "j1", passed=False, score=0.1),
+            Verdict("d", "j1", passed=True, score=0.9),
+        ]
+    )
+    q = disputed_queue(ws, Scope("p"))
+    assert q.episode_ids == ["b", "a"]
+    ws.add_labels([Label("a", True, "kevin"), Label("b", True, "kevin")])
+    with pytest.raises(ValueError, match="against its label"):
+        disputed_queue(ws, Scope("p"))

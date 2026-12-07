@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from .judges.frames import clip_span, episode_frames
 from .store import Workspace
@@ -49,6 +49,24 @@ def scope_queue(ws: Workspace, scope: Scope) -> Queue:
     return Queue(scope.describe(), ids)
 
 
+def disputed_queue(ws: Workspace, scope: Scope) -> Queue:
+    """Episodes where a judge's verdict contradicts the current gold label, most contradicted first.
+
+    Labels that came with a dataset are assumptions; these are the ones worth a person's look.
+    """
+    in_scope = {e.id for e in ws.episodes(scope)}
+    gold = ws.gold_labels()
+    against: dict[str, int] = {}
+    for v in ws.verdicts():
+        lb = gold.get(v.episode_id)
+        if v.episode_id in in_scope and lb is not None and v.passed != lb.passed:
+            against[v.episode_id] = against.get(v.episode_id, 0) + 1
+    if not against:
+        raise ValueError(f"No labelled episode in {scope.describe()} has a judge verdict against its label")
+    ids = sorted(against, key=lambda e: (-against[e], e))
+    return Queue(f"disputed labels in {scope.describe()}", ids)
+
+
 class LabelServer:
     """A local web page for labelling episodes from video. Judge verdicts and other people's labels stay hidden,
     so the labeller is not anchored by what they are checking."""
@@ -58,7 +76,7 @@ class LabelServer:
         self.queue = queue
         self.labeller = labeller
         self.lock = threading.Lock()
-        self._allowed = set(queue.episode_ids)
+        self.queued = set(queue.episode_ids)
 
     def open(self) -> Workspace:
         return Workspace.open(self.root)
@@ -77,7 +95,7 @@ class LabelServer:
                         "task": e.artifacts.get("judge_task", e.task),
                         "policy": e.policy,
                         "attributes": e.attributes,
-                        "label": _label_dict(lb),
+                        "label": _label_dict(lb) if lb else None,
                     }
                 )
             return {
@@ -100,11 +118,12 @@ class LabelServer:
                 cams.append(
                     {
                         "name": cam.removeprefix("observation.images."),
-                        "video": f"/video?ep={_q(eid)}&cam={c}",
+                        "video": f"/video?ep={quote(eid, safe="")}&cam={c}",
                         "from_s": start,
                         "to_s": end,
                         "frames": [
-                            {"url": f"/frame?ep={_q(eid)}&cam={c}&i={i}", "t": t} for i, (_, t) in enumerate(items)
+                            {"url": f"/frame?ep={quote(eid, safe="")}&cam={c}&i={i}", "t": t}
+                            for i, (_, t) in enumerate(items)
                         ],
                     }
                 )
@@ -140,7 +159,7 @@ class LabelServer:
 
     def save(self, body: dict[str, Any]) -> dict[str, Any]:
         eid = body.get("episode_id")
-        if eid not in self._allowed:
+        if eid not in self.queued:
             raise KeyError(f"episode {eid!r} is not in this queue")
         outcome = body.get("outcome")
         if outcome not in ("success", "failure"):
@@ -163,23 +182,12 @@ class LabelServer:
             )
             with self.lock:
                 ws.add_labels([label])
-            return _label_dict(label) or {}
+            return _label_dict(label)
         finally:
             ws.close()
 
-    def allowed(self, eid: str) -> bool:
-        return eid in self._allowed
 
-
-def _q(text: str) -> str:
-    from urllib.parse import quote
-
-    return quote(text, safe="")
-
-
-def _label_dict(lb: Label | None) -> dict[str, Any] | None:
-    if lb is None:
-        return None
+def _label_dict(lb: Label) -> dict[str, Any]:
     return {
         "outcome": "success" if lb.passed else "failure",
         "failure_type": lb.failure_type,
@@ -224,7 +232,7 @@ def make_handler(app: LabelServer) -> type[BaseHTTPRequestHandler]:
                 if path == "/api/state":
                     return self._json(200, app.state())
                 eid = q.get("ep", "")
-                if path in ("/api/episode", "/frame", "/video") and not app.allowed(eid):
+                if path in ("/api/episode", "/frame", "/video") and eid not in app.queued:
                     return self._error(404, "unknown episode")
                 if path == "/api/episode":
                     return self._json(200, app.episode(eid))

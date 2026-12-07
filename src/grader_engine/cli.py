@@ -179,9 +179,14 @@ def cmd_import_labels(ws: Workspace, args: argparse.Namespace) -> int:
 
 
 def cmd_label(ws: Workspace, args: argparse.Namespace) -> int:
-    from .labelling import LabelServer, round_queue, scope_queue, serve
+    from .labelling import LabelServer, disputed_queue, round_queue, scope_queue, serve
 
-    queue = scope_queue(ws, _scope(args)) if args.policy else round_queue(ws, args.round)
+    if args.disputed:
+        queue = disputed_queue(ws, _scope(args))
+    elif args.policy:
+        queue = scope_queue(ws, _scope(args))
+    else:
+        queue = round_queue(ws, args.round)
     app = LabelServer(ws.root, queue, args.labeller)
     server = serve(app, args.port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
@@ -421,6 +426,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--task")
     sp.add_argument("--port", type=int, default=8765)
     sp.add_argument("--no-browser", action="store_true")
+    sp.add_argument(
+        "--disputed", action="store_true", help="only episodes where a judge disagrees with the current label"
+    )
     scoped(sub.add_parser("estimate"))
     scoped(sub.add_parser("audit"))
     sp = scoped(sub.add_parser("compare"))

@@ -9,6 +9,11 @@ Non-obvious traps in grader-engine. Search here before debugging anything odd.
 - **Cause:** LeRobot v3 packs many episodes into one video file, and an episode spans `[from_timestamp, to_timestamp)`. Sampling at `to_s - 0.001` picks the next frame (`to_s`), which is the next episode's first frame after the scene reset. Seen on `lerobot/svla_so101_pickplace` episode 3: 32.733 s is the reset, 32.700 s is the brick in the box.
 - **Fix:** `judges/frames.py` `extract_frames` stops at `end - 1/fps`, using the stream's frame rate. Keep any new video code on the same rule.
 
+### Public "failure" datasets: check the task text and whether failures have one (7 Dec 2026)
+- **See:** `a23v/failure_recognition_failure` has the task "Pick up object and place in bowl - failure examples", which hands the judge the answer. In `lerobot/droid_1.0.1`, 172 of the 173 failed episodes (reward 0 at the end) in the first data file have an empty `language_instruction`, so there is no task to judge them against.
+- **Cause:** failure sets are recorded for training failure detectors, not for blind judging, and DROID only crowd-annotated instructions for successes.
+- **Fix:** import with `--outcome failure --task "<the success set's task>"`. Skip DROID failures for judge benchmarks. Outcome by provenance is still an assumption: have a person label a sample with `label`, since a hand label outranks the dataset's.
+
 ## Statistics
 
 ### Several labelling rounds must be combined as phases, not pooled or replaced (7 Dec 2026)

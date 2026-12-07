@@ -99,7 +99,7 @@ def test_import_lerobot_v3_with_success_flags(ws, tmp_path):
     assert [gold[i].passed for i in sorted(gold)] == [True, False, True]
 
 
-def test_import_lerobot_v21_subset_and_assume_success(ws, tmp_path):
+def test_import_lerobot_v21_subset_labelled_success_by_outcome(ws, tmp_path):
     root = make_v21(tmp_path / "ds21", [20, 25, 30, 35])
     res = import_lerobot(ws, str(root), "demos", episodes=[1, 3], outcome="success", download=False)
     assert res.version == "v2.1" and res.n_episodes == 2 and res.n_labels == 2
