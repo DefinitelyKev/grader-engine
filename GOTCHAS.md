@@ -37,3 +37,8 @@ Non-obvious traps in grader-engine. Search here before debugging anything odd.
 - **See:** `python -c "import av, PIL"` segfaults (exit 139) when the working directory is `src/grader_engine`.
 - **Cause:** `python -c` puts the working directory on `sys.path`, and `grader_engine/types.py` shadows the standard `types` module.
 - **Fix:** run Python from the repo root (or with `-I`).
+
+### Local Python 3.13 accepts syntax that breaks the supported 3.11 (7 Dec 2026)
+- **See:** CI on Python 3.11 failed collection with `SyntaxError: f-string: unmatched '('` at `f"/video?ep={quote(eid, safe="")}..."`, while every local check passed.
+- **Cause:** reusing the outer quote inside an f-string expression is legal only from Python 3.12 (PEP 701). The venv runs 3.13, and mypy's `python_version = "3.11"` does not re-parse with the older grammar.
+- **Fix:** CI's 3.11 job catches it. To check locally: `py -3.11 -c "import ast,sys; [ast.parse(open(f,encoding='utf-8').read(), f) for f in sys.argv[1:]]" $(git ls-files 'src/*.py' 'tests/*.py')`.

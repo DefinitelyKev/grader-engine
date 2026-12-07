@@ -113,18 +113,16 @@ class LabelServer:
             e = ws.episode(eid)
             frames = episode_frames(ws, e, N_FRAMES) if e.artifacts.get("videos") else {}
             cams = []
+            ep = quote(eid, safe="")
             for c, (cam, items) in enumerate(frames.items()):
                 start, end = clip_span(e, e.artifacts["videos"][cam])
                 cams.append(
                     {
                         "name": cam.removeprefix("observation.images."),
-                        "video": f"/video?ep={quote(eid, safe="")}&cam={c}",
+                        "video": f"/video?ep={ep}&cam={c}",
                         "from_s": start,
                         "to_s": end,
-                        "frames": [
-                            {"url": f"/frame?ep={quote(eid, safe="")}&cam={c}&i={i}", "t": t}
-                            for i, (_, t) in enumerate(items)
-                        ],
+                        "frames": [{"url": f"/frame?ep={ep}&cam={c}&i={i}", "t": t} for i, (_, t) in enumerate(items)],
                     }
                 )
             transcript = e.artifacts.get("transcript")
