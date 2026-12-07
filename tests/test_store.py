@@ -85,3 +85,17 @@ def test_meta_and_taxonomy(ws):
     assert list(ws.taxonomy) == ["spill"]
     ws.set_meta("k", "v")
     assert ws.get_meta("k") == "v" and ws.get_meta("missing") is None
+
+
+def test_a_hand_label_outranks_the_dataset_label(ws):
+    ws.add_episodes([Episode(i, "t", "p") for i in ("kept", "overruled")])
+    ws.add_labels(
+        [
+            Label("kept", False, "dataset"),
+            Label("overruled", False, "dataset"),
+            Label("overruled", True, "kevin"),
+        ]
+    )
+    gold = ws.gold_labels()
+    assert gold["kept"].passed is False and gold["kept"].labeller == "dataset"
+    assert gold["overruled"].passed is True and gold["overruled"].labeller == "kevin"

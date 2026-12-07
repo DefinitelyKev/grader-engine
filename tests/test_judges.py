@@ -188,7 +188,7 @@ def test_null_episodes_are_labelled_failures_by_construction(ws):
 def test_real_so101_last_frame_belongs_to_its_own_episode(ws):
     from grader_engine.adapters import import_lerobot
 
-    import_lerobot(ws, str(SO101), "teleop", name="so101", episodes=[3], assume_success=True, download=False)
+    import_lerobot(ws, str(SO101), "teleop", name="so101", episodes=[3], outcome="success", download=False)
     e = ws.episodes(Scope("teleop"))[0]
     frames = episode_frames(ws, e, n=6, cameras=["observation.images.up"])["observation.images.up"]
     to_s = e.artifacts["videos"]["observation.images.up"]["to_s"]

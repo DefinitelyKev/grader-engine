@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import pyarrow.parquet as pq
 
-from ..store import Workspace
+from ..store import DATASET_LABELLER, Workspace
 from ..types import Episode, Label
 
 STATE_KEY = "observation.state"
@@ -159,15 +159,22 @@ def import_lerobot(
     name: str | None = None,
     attributes: dict[str, dict[str, Any]] | None = None,
     episodes: list[int] | None = None,
-    assume_success: bool = False,
+    outcome: str | None = None,
+    task: str | None = None,
+    common: dict[str, Any] | None = None,
     download: bool = True,
     system: str = "robot",
 ) -> ImportResult:
     """Import a LeRobot dataset (v2.x or v3.0) of rollouts as episodes of `policy`.
 
     attributes: per episode index (as a string), conditions to slice on, such as start position or object.
-    assume_success: label every episode a success (for demonstration datasets, which are curated successes).
+    outcome: "success" or "failure" labels every episode that way, for datasets recorded as one or the other
+        (curated demonstrations, or a set of failures). A per-frame success flag in the data wins over it.
+    task: the task to show judges instead of the dataset's own, for task strings that give the outcome away.
+    common: conditions shared by every episode, such as the setup, merged under the per-episode ones.
     """
+    if outcome not in (None, "success", "failure"):
+        raise ValueError(f"outcome must be 'success' or 'failure', not {outcome!r}")
     root = resolve_dataset(source, ws.root / "datasets", download)
     info = json.loads((root / "meta" / "info.json").read_text())
     version = str(info.get("codebase_version", "unknown"))
@@ -197,21 +204,23 @@ def import_lerobot(
         states = f[STATE_KEY]
         actions = f.get(ACTION_KEY)
         task_list = m.get("tasks") or []
-        if task_list:
-            task = str(task_list[0])
+        if task is not None:
+            ep_task = task
+        elif task_list:
+            ep_task = str(task_list[0])
         elif "task_index" in f:
-            task = tasks.get(int(f["task_index"][0]), "")
+            ep_task = tasks.get(int(f["task_index"][0]), "")
         else:
-            task = next(iter(tasks.values()), "")
+            ep_task = next(iter(tasks.values()), "")
         traj_ref = ws.save_trajectory(eid, states, fps, names)
         eps.append(
             Episode(
                 id=eid,
-                task=task,
+                task=ep_task,
                 policy=policy,
                 system=system,
                 source=f"lerobot:{dataset}",
-                attributes=dict(attributes.get(str(idx), {})),
+                attributes={**(common or {}), **attributes.get(str(idx), {})},
                 features=trajectory_features(states, actions, names, fps),
                 artifacts={
                     "dataset": dataset,
@@ -224,9 +233,9 @@ def import_lerobot(
         )
         succ_key = next((k for k in SUCCESS_KEYS if k in f), None)
         if succ_key is not None:
-            labels.append(Label(eid, bool(np.any(f[succ_key])), labeller="dataset"))
-        elif assume_success:
-            labels.append(Label(eid, True, labeller="dataset", notes="demonstration: success by provenance"))
+            labels.append(Label(eid, bool(np.any(f[succ_key])), labeller=DATASET_LABELLER))
+        elif outcome is not None:
+            labels.append(Label(eid, outcome == "success", labeller=DATASET_LABELLER, notes=f"{outcome} by provenance"))
     ws.add_episodes(eps)
     ws.add_labels(labels)
     return ImportResult(dataset, version, len(eps), len(labels), [e.id for e in eps], warnings)

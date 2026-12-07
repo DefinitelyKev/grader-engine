@@ -8,14 +8,32 @@ version = "0.1.0"
 description = "Trustworthy evaluation for robot policies and AI agents: corrected success rates, judge audits, failure analysis and an improvement loop."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Kevin Nguyen" }]
+keywords = ["robotics", "evaluation", "lerobot", "llm-as-a-judge", "vlm", "prediction-powered-inference", "active-learning"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = ["numpy>=1.26", "scipy>=1.11", "pyarrow>=15"]
+
+[project.urls]
+Repository = "https://github.com/DefinitelyKev/grader-engine"
+Documentation = "https://github.com/DefinitelyKev/grader-engine/tree/main/docs"
+Issues = "https://github.com/DefinitelyKev/grader-engine/issues"
 
 [project.optional-dependencies]
 video = ["av>=12", "pillow>=10"]
 hub = ["huggingface_hub>=0.24"]
-dev = ["pytest>=8", "black>=24", "mypy>=1.10", "av>=12", "pillow>=10", "huggingface_hub>=0.24"]
+dev = ["pytest>=8", "black>=24", "mypy>=1.10", "av>=12", "pillow>=10", "huggingface_hub>=0.24", "build>=1.2", "twine>=5"]
 
 [project.scripts]
 grader-engine = "grader_engine.cli:main"

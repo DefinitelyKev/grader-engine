@@ -76,6 +76,13 @@ def cmd_status(ws: Workspace, args: argparse.Namespace) -> int:
     return 0
 
 
+def _parse_attr(text: str) -> tuple[str, str]:
+    key, sep, value = text.partition("=")
+    if not sep or not key.strip():
+        raise ValueError(f"--attr {text!r} must look like key=value")
+    return key.strip(), value.strip()
+
+
 def cmd_import_lerobot(ws: Workspace, args: argparse.Namespace) -> int:
     attrs = json.loads(Path(args.attributes).read_text()) if args.attributes else None
     res = import_lerobot(
@@ -85,7 +92,9 @@ def cmd_import_lerobot(ws: Workspace, args: argparse.Namespace) -> int:
         name=args.name,
         attributes=attrs,
         episodes=_parse_episodes(args.episodes),
-        assume_success=args.assume_success,
+        outcome=args.outcome,
+        task=args.task,
+        common=dict(_parse_attr(a) for a in args.attr),
         download=not args.no_download,
     )
     print(f"Imported {res.n_episodes} episodes from {res.dataset} (LeRobot {res.version}); {res.n_labels} labels.")
@@ -154,7 +163,10 @@ def cmd_propose(ws: Workspace, args: argparse.Namespace) -> int:
     print(
         f"Round {prop.round_id} ({prop.method}): {len(prop.episode_ids)} of {prop.n_candidates} unlabelled episodes chosen."
     )
-    print(f"Sheet: {out}. Fill in outcome (success/failure) and failure_type from: {', '.join(sorted(ws.taxonomy))}")
+    print(f"Label them in the browser: grader-engine --ws {ws.root} label --labeller <your name>")
+    print(
+        f"Or fill in {out} (outcome success/failure, failure_type from: {', '.join(sorted(ws.taxonomy))}) and import-labels it."
+    )
     print(f"Then: grader-engine --ws {args.ws} import-labels {out} --labeller <your name>")
     return 0
 
@@ -163,6 +175,29 @@ def cmd_import_labels(ws: Workspace, args: argparse.Namespace) -> int:
     labels = read_sheet(args.sheet, args.labeller, ws.taxonomy)
     ws.add_labels(labels)
     print(f"Imported {len(labels)} labels from {args.sheet} as {args.labeller}.")
+    return 0
+
+
+def cmd_label(ws: Workspace, args: argparse.Namespace) -> int:
+    from .labelling import LabelServer, round_queue, scope_queue, serve
+
+    queue = scope_queue(ws, _scope(args)) if args.policy else round_queue(ws, args.round)
+    app = LabelServer(ws.root, queue, args.labeller)
+    server = serve(app, args.port)
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(
+        f"Labelling {queue.title}: {len(queue.episode_ids)} episodes, as {args.labeller}. Open {url}  (Ctrl+C to stop)"
+    )
+    if not args.no_browser:
+        import webbrowser
+
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Stopped. Labels are saved as you go; run `estimate` next.")
+    finally:
+        server.server_close()
     return 0
 
 
@@ -333,7 +368,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--name")
     sp.add_argument("--attributes", help="JSON file: episode index -> attributes to slice on")
     sp.add_argument("--episodes", help="e.g. 0-9,12")
-    sp.add_argument("--assume-success", action="store_true", help="label every episode a success (demonstrations)")
+    sp.add_argument(
+        "--outcome", choices=["success", "failure"], help="label every episode so (a set recorded as one or the other)"
+    )
+    sp.add_argument("--task", help="task text to show judges instead of the dataset's (if it gives the outcome away)")
+    sp.add_argument(
+        "--attr", action="append", default=[], metavar="KEY=VALUE", help="a condition shared by every episode"
+    )
     sp.add_argument("--no-download", action="store_true")
     sp = sub.add_parser("import-jsonl")
     sp.add_argument("file")
@@ -373,6 +414,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("import-labels")
     sp.add_argument("sheet")
     sp.add_argument("--labeller", required=True)
+    sp = sub.add_parser("label", help="label episodes in the browser: the latest round, or --policy for a whole scope")
+    sp.add_argument("--labeller", required=True)
+    sp.add_argument("--round", type=int, help="labelling round to work through (default: the latest)")
+    sp.add_argument("--policy", help="label every episode of this policy instead of a round")
+    sp.add_argument("--task")
+    sp.add_argument("--port", type=int, default=8765)
+    sp.add_argument("--no-browser", action="store_true")
     scoped(sub.add_parser("estimate"))
     scoped(sub.add_parser("audit"))
     sp = scoped(sub.add_parser("compare"))
@@ -410,6 +458,7 @@ COMMANDS = {
     "judge": cmd_judge,
     "null-test": cmd_null_test,
     "propose-labels": cmd_propose,
+    "label": cmd_label,
     "import-labels": cmd_import_labels,
     "estimate": cmd_estimate,
     "audit": cmd_audit,

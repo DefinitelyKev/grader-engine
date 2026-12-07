@@ -9,3 +9,4 @@ build/
 .data/
 .grader/
 runs/
+.impeccable/

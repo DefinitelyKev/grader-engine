@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label episodes · grader engine</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e3e1dc;
+    --ok: #1f7a4d; --ok-bg: #e5f3ea; --bad: #b3261e; --bad-bg: #fbe9e7; --focus: #2b59c3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  .app { display: grid; grid-template-columns: 260px 1fr; height: 100vh; }
+  aside { border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .head { padding: 16px; border-bottom: 1px solid var(--line); }
+  .head h1 { font-size: 15px; margin: 0 0 4px; }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 10px; }
+  .progress > div { height: 100%; background: var(--ok); transform: scaleX(0); transform-origin: left; transition: transform .2s; }
+  .muted { color: var(--muted); }
+  ol { list-style: none; margin: 0; padding: 6px; overflow-y: auto; overflow-x: hidden; flex: 1; }
+  li button { all: unset; display: flex; gap: 8px; align-items: center; width: 100%; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  li button:hover { background: var(--bg); }
+  li button[aria-current="true"] { background: #e8edf9; }
+  li button:focus-visible { outline: 2px solid var(--focus); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+  .dot.success { background: var(--ok); border-color: var(--ok); }
+  .dot.failure { background: var(--bad); border-color: var(--bad); }
+  .id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  main { overflow-y: auto; padding: 20px 28px 120px; min-width: 0; }
+  .task { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted); }
+  .cams { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .cam { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .cam h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  video { width: 100%; border-radius: 6px; background: #000; display: block; }
+  .strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 8px; }
+  .strip button { all: unset; cursor: pointer; position: relative; border-radius: 4px; overflow: hidden; outline: 2px solid transparent; }
+  .strip button:focus-visible, .strip button.marked { outline: 2px solid var(--bad); }
+  .strip img { width: 100%; display: block; }
+  .strip span { position: absolute; right: 3px; bottom: 2px; font-size: 10px; color: #fff; text-shadow: 0 0 3px #000; }
+  pre.transcript { white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; max-height: 60vh; overflow: auto; }
+  .bar { position: fixed; left: 260px; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 28px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .bar button.choice { font: inherit; font-weight: 600; border-radius: 8px; padding: 8px 16px; cursor: pointer; border: 1.5px solid var(--line); background: var(--panel); }
+  .bar button.choice:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  #ok[aria-pressed="true"] { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+  #bad[aria-pressed="true"] { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--muted); }
+  select, input[type=text] { font: inherit; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  input[type=text] { flex: 1; min-width: 180px; }
+  #status { font-size: 12px; color: var(--muted); min-width: 120px; text-align: right; }
+  .empty { padding: 60px; text-align: center; color: var(--muted); }
+  .help { font-size: 12px; color: var(--muted); margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="head">
+      <h1 id="title">Labelling</h1>
+      <div class="muted" id="count">Loading…</div>
+      <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+    </div>
+    <ol id="queue" aria-label="Episodes to label"></ol>
+  </aside>
+  <main id="main"><div class="empty">Loading…</div></main>
+</div>
+<div class="bar" role="group" aria-label="Label this episode">
+  <button class="choice" id="ok" aria-pressed="false">Success <kbd>S</kbd></button>
+  <button class="choice" id="bad" aria-pressed="false">Failure <kbd>F</kbd></button>
+  <select id="ftype" aria-label="Failure type"></select>
+  <input type="text" id="notes" placeholder="Notes (optional)" aria-label="Notes">
+  <span id="status" role="status" aria-live="polite"></span>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+let state = null, current = -1, episode = null, step = null;
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "text") n.textContent = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const k of kids) if (k) n.append(k);
+  return n;
+}
+
+const secs = (t) => Math.max(t, 0).toFixed(1);
+
+function renderQueue() {
+  const done = state.items.filter((i) => i.label).length;
+  $("title").textContent = `Labelling ${state.title}`;
+  $("count").textContent = `${done} of ${state.items.length} labelled as ${state.labeller}`;
+  $("bar").style.transform = `scaleX(${done / Math.max(state.items.length, 1)})`;
+  const q = $("queue");
+  q.replaceChildren(...state.items.map((it, i) => el("li", {},
+    el("button", { "aria-current": String(i === current), onclick: () => show(i) },
+      el("span", { class: `dot ${it.label ? it.label.outcome : ""}`, "aria-label": it.label ? it.label.outcome : "not labelled" }),
+      el("span", { class: "id", text: it.id })))));
+  q.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
+function setChoice(outcome) {
+  $("ok").setAttribute("aria-pressed", String(outcome === "success"));
+  $("bad").setAttribute("aria-pressed", String(outcome === "failure"));
+  $("ftype").disabled = outcome !== "failure";
+}
+
+async function show(i) {
+  if (i < 0 || i >= state.items.length) return;
+  current = i; step = null;
+  const it = state.items[i];
+  renderQueue();
+  $("main").replaceChildren(el("div", { class: "empty", text: "Extracting frames…" }));
+  try { episode = await api(`/api/episode?ep=${encodeURIComponent(it.id)}`); }
+  catch (e) { $("main").replaceChildren(el("div", { class: "empty", text: `Could not load ${it.id}: ${e.message}` })); return; }
+  if (current !== i) return;
+  const lb = it.label;
+  setChoice(lb ? lb.outcome : null);
+  $("ftype").value = lb?.failure_type || "";
+  $("notes").value = lb?.notes || "";
+  step = lb?.failure_step ?? null;
+  const chips = Object.entries(episode.attributes || {}).map(([k, v]) => el("span", { class: "chip", text: `${k}: ${v}` }));
+  const cams = episode.cameras.map((c) => {
+    const v = el("video", { muted: "", playsinline: "", preload: "auto", "aria-label": `${c.name} camera clip` });
+    v.muted = true;
+    v.addEventListener("loadedmetadata", () => { v.currentTime = c.from_s; v.playbackRate = 1.5; v.play().catch(() => {}); });
+    v.addEventListener("timeupdate", () => { if (v.currentTime >= c.to_s - 0.05) v.currentTime = c.from_s; });
+    v.addEventListener("error", () => v.replaceWith(el("div", { class: "muted", text: "This browser cannot play the video; use the frames below." })));
+    v.src = c.video;
+    const strip = el("div", { class: "strip" }, ...c.frames.map((f) => {
+      const b = el("button", { title: `Mark failure here (${f.t.toFixed(1)}s)`, "aria-label": `Frame at ${secs(f.t - c.from_s)} seconds` },
+        el("img", { src: f.url, alt: "", loading: "lazy" }), el("span", { text: `${secs(f.t - c.from_s)}s` }));
+      b.addEventListener("click", () => { step = Math.round((f.t - c.from_s) * (episode.fps || 30)); markStep(); v.currentTime = f.t; v.pause(); });
+      b.dataset.step = Math.round((f.t - c.from_s) * (episode.fps || 30));
+      return b;
+    }));
+    return el("section", { class: "cam" }, el("h3", { text: c.name }), v, strip);
+  });
+  const body = [el("p", { class: "task", text: episode.task || "(no task text)" }), el("div", { class: "chips" }, ...chips)];
+  if (cams.length) body.push(el("div", { class: "cams" }, ...cams));
+  if (episode.transcript) body.push(el("pre", { class: "transcript", text: episode.transcript }));
+  if (!cams.length && !episode.transcript) body.push(el("div", { class: "empty", text: "This episode has no video or transcript." }));
+  body.push(el("p", { class: "help", text: "S success · F failure · 1–9 failure type · click a frame to mark where it went wrong · Space play/pause · ← → move · Esc leaves the notes box" }));
+  $("main").replaceChildren(...body);
+  markStep();
+  $("status").textContent = lb ? "Saved" : "";
+}
+
+function markStep() {
+  document.querySelectorAll(".strip button").forEach((b) => b.classList.toggle("marked", step !== null && Number(b.dataset.step) === step));
+}
+
+async function save(outcome, advance = true) {
+  const it = state.items[current];
+  if (!it) return;
+  setChoice(outcome);
+  const body = { episode_id: it.id, outcome, failure_type: outcome === "failure" ? $("ftype").value || null : null,
+                 failure_step: outcome === "failure" ? step : null, notes: $("notes").value };
+  $("status").textContent = "Saving…";
+  try {
+    const res = await api("/api/label", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    it.label = res.label;
+    $("status").textContent = "Saved";
+    renderQueue();
+    if (advance) {
+      const next = state.items.findIndex((x, j) => j > current && !x.label);
+      if (next >= 0) show(next); else if (state.items.every((x) => x.label)) $("status").textContent = "All labelled. Close this tab and run `estimate`.";
+    }
+  } catch (e) { $("status").textContent = `Not saved: ${e.message}`; }
+}
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.target.matches("input, select, textarea") || ev.ctrlKey || ev.metaKey || ev.altKey) {
+    if (ev.key === "Escape") ev.target.blur();
+    return;
+  }
+  const k = ev.key.toLowerCase();
+  if (k === "s") save("success");
+  else if (k === "f") { setChoice("failure"); save("failure", false); }
+  else if (/^[1-9]$/.test(k)) {
+    const t = state.taxonomy[Number(k) - 1];
+    if (t) { $("ftype").value = t.name; save("failure"); }
+  } else if (ev.key === "ArrowRight") show(current + 1);
+  else if (ev.key === "ArrowLeft") show(current - 1);
+  else if (k === " ") { const v = document.querySelector("video"); if (v) { v.paused ? v.play() : v.pause(); } }
+  else return;
+  ev.preventDefault();
+});
+$("ok").addEventListener("click", () => save("success"));
+$("bad").addEventListener("click", () => { setChoice("failure"); save("failure", false); });
+$("ftype").addEventListener("change", () => { if ($("bad").getAttribute("aria-pressed") === "true") save("failure"); });
+
+(async () => {
+  try { state = await api("/api/state"); }
+  catch (e) { $("main").replaceChildren(el("div", { class: "empty", text: `Could not load the queue: ${e.message}` })); return; }
+  $("ftype").replaceChildren(el("option", { value: "", text: "Failure type…" }),
+    ...state.taxonomy.map((t, i) => el("option", { value: t.name, text: `${i + 1}. ${t.name.replaceAll("_", " ")}`, title: t.description || "" })));
+  $("ftype").disabled = true;
+  if (!state.items.length) { $("main").replaceChildren(el("div", { class: "empty", text: "Nothing to label." })); renderQueue(); return; }
+  const first = state.items.findIndex((x) => !x.label);
+  show(first >= 0 ? first : 0);
+})();
+</script>
+</body>
+</html>

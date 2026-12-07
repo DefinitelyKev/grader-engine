@@ -52,10 +52,12 @@ grader-engine --ws .grader import-lerobot your-org/your-eval-rollouts --policy c
 grader-engine --ws .grader judge --claude --model sonnet --frames 8      # Claude Code on your plan
 grader-engine --ws .grader null-test --transforms truncate,static       # episodes that must fail
 grader-engine --ws .grader judge --claude --kind null
-grader-engine --ws .grader propose-labels --budget 25 --out round1.csv  # watch the clips, fill in outcomes
-grader-engine --ws .grader import-labels round1.csv --labeller kevin
+grader-engine --ws .grader propose-labels --budget 25
+grader-engine --ws .grader label --labeller kevin                        # browser page: S success, F failure
 grader-engine --ws .grader report --out report.html
 ```
+
+`label` opens a local page that plays each episode's clips and saves a label per keypress; the CSV sheet that `propose-labels` writes still works with `import-labels`. A dataset recorded as all successes or all failures can be labelled on import with `--outcome success` or `--outcome failure`; `--task` replaces a task string that gives the outcome away, and `--attr setup=lab-a` adds a condition to every episode.
 
 `conditions.json` maps episode index to the conditions you varied, for example `{"0": {"object": "cube", "position": "far"}}`. Slicing finds which of them hurt. Any other judge works through `--command "<cmd>" --name <name>`: the engine sends the prompt on stdin and reads a JSON verdict (`{"passed": bool, "score": 0..1, "failure_type": "...", "rationale": "..."}`) from stdout.
 
@@ -81,5 +83,7 @@ A call took about 9 seconds; Claude Code reported an API-equivalent cost of abou
 .venv/Scripts/python -m black src tests
 .venv/Scripts/python -m mypy src
 ```
+
+CI runs the tests, Black and mypy on Linux and Windows on every push, then builds the package and runs the installed wheel. To release, bump `version` in `pyproject.toml` and push a matching tag (`git tag v0.1.0 && git push origin v0.1.0`); `.github/workflows/release.yml` publishes to PyPI by trusted publishing, once a pending publisher for this repository is set up on pypi.org.
 
 Docs: `docs/design.md` (what and why), `docs/architecture.md` (components and dependencies), `docs/system-design.md` (schema, algorithms, workflows, failure modes).

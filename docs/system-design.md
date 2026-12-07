@@ -8,10 +8,9 @@ How the v0 engine stores data, computes its numbers and runs its workflows, what
 
 | Path | Holds |
 | --- | --- |
-| `grader.db` | Episodes, verdicts, labels, labelling rounds and their inclusion probabilities, metadata |
+| `engine.db` | Episodes, verdicts, labels, labelling rounds and their inclusion probabilities, metadata |
 | `trajectories/<episode>.npz` | Joint states over time (`states`, `fps`) for robot episodes |
 | `frames/<episode>/` | JPEG frames extracted for vision judges, with a JSON index per camera and frame count, so re-judging never decodes video twice |
-| `taxonomy.json` | The failure types judges and labellers choose from (robot defaults: `grasp_miss`, `grasp_slip`, `collision`, `wrong_object`, `placement_miss`, `stall`, `other`) |
 | `truth.json` | Only in simulated workspaces: the hidden truth the simulator labels from |
 
 ### Tables
@@ -70,7 +69,7 @@ erDiagram
 - **One gold label per episode.** When labellers disagree, an adjudicated label wins; otherwise the majority, and a tie goes to the earliest label. `gold_labels()` resolves this once, and the agreement between labellers is reported separately.
 - **A judge is `name@version`.** Changing a prompt or model is a new version, so old verdicts stay comparable and `drift` can compare versions on the same episodes.
 - **Imports are idempotent.** Episode ids are stable (`<dataset>/ep0007`), and every write is an upsert, so re-importing a dataset or re-running a judge updates rows rather than duplicating them.
-- **`meta` holds small settings,** including the regression suite as JSON.
+- **`meta` holds small settings as JSON:** the regression suite, and the failure types judges and labellers choose from. The robot defaults are `approach_miss`, `grasp_miss`, `grasp_slip`, `placement_miss`, `collision`, `stall`, `wrong_object`, `incomplete` and `other`; `Workspace.set_taxonomy` replaces them, for example with an agent taxonomy.
 
 ## Every number comes from one estimator over a sampling design
 
@@ -129,9 +128,14 @@ The model is cross-fitted in 5 folds, weighted by each label's design weight: a 
 2. **Uncertainty** `u = sqrt(h(1 − h))` from the calibrated model when it can be fitted, else from each verdict's estimated error rate, raised to the judges' disagreement (the minority share of verdicts) where that is larger.
 3. **Probabilities** are `π = budget × (0.3 / n + 0.7 × u / Σu)`, capped at 1 with the excess redistributed until no probability exceeds 1.
 4. **Selection** is systematic sampling over a random order, which gives exactly `budget` episodes.
-5. **Recording:** a `rounds` row and an `inclusion` row for every candidate, selected or not, then a CSV sheet with columns `episode_id, policy, task, video, attributes, outcome, failure_type, failure_step, notes`. The sheet never shows judge verdicts.
+5. **Recording:** a `rounds` row and an `inclusion` row for every candidate, selected or not, then a CSV sheet with columns `episode_id, policy, task, video, attributes, outcome, failure_type, failure_step, notes`.
 
-`import-labels` reads the sheet back, skipping blank outcomes and rejecting an outcome that is not success or failure (`yes`, `pass`, `1` and similar are accepted) or a failure type outside the taxonomy, naming the row number.
+Labels come back one of two ways:
+
+- **The labelling page (`label`)** serves the latest round's chosen episodes, or every episode of a policy with `--policy`, on `127.0.0.1` only. For each episode it shows the task, its conditions, each camera's clip looping between the episode's start and end, and 12 frames per camera. S saves a success, F a failure, a number key picks the failure type, and clicking a frame records where the failure began (as a step at the dataset's frame rate). Each label is written to the workspace as it is made. The page never shows judge verdicts or other people's labels, and the server serves only the queued episodes' own videos and frames, so a crafted URL cannot read other files.
+- **The CSV sheet (`import-labels`)** is read back skipping blank outcomes and rejecting an outcome that is not success or failure (`yes`, `pass`, `1` and similar are accepted) or a failure type outside the taxonomy, naming the row number.
+
+Both write the same `labels` rows, so the design treats them identically.
 
 ### Analysis
 
@@ -172,13 +176,14 @@ sequenceDiagram
     end
     E->>CLI: propose-labels --budget 30
     CLI->>WS: round, pi for every candidate
-    CLI-->>E: labels.csv
-    E->>CLI: import-labels labels.csv
+    E->>CLI: label --labeller kevin
+    CLI-->>E: labelling page on 127.0.0.1
+    E->>WS: one label per keypress
     E->>CLI: estimate / audit / report
     CLI-->>E: corrected rate with interval, judge audit, next steps
 ```
 
-Repeat `propose-labels` and `import-labels` until `recommend` stops asking for labels.
+Repeat `propose-labels` and `label` until `recommend` stops asking for labels.
 
 ### Gate a new checkpoint in CI
 
@@ -227,7 +232,7 @@ An inconclusive gate is not a pass. CI should block or ask for a labelling round
 
 ## Testing
 
-`pytest` runs 81 tests in about 30 seconds.
+`pytest` runs 92 tests in about a minute. CI (`.github/workflows/ci.yml`) runs them with Black and mypy on Linux (Python 3.11 and 3.13) and Windows (3.13), then builds the package, checks it with `twine` and runs the installed wheel.
 
 | File | Covers |
 | --- | --- |
@@ -238,6 +243,7 @@ An inconclusive gate is not a pass. CI should block or ask for a labelling round
 | `test_adapters.py` | Synthetic LeRobot v3.0 and v2.1 datasets, the real SO-101 dataset, JSONL round trip and errors |
 | `test_judges.py` | Verdict parsing, command judges (errors, skips, billing keys stripped), frame extraction on a synthetic two-episode video, null transforms, the real SO-101 last frame |
 | `test_cli.py` | Every command through `main()`, exit codes, three report formats, HTML escaping |
+| `test_labelling.py` | The labelling server: queue, hidden verdicts and other labellers, frames, video byte ranges, saving, rejected input, files outside the queue |
 
 Tests marked `real_data` need `.data/lerobot__svla_so101_pickplace` and are skipped without it. The coverage studies behind `design.md` (400 simulated evaluations each) are too slow for the suite; the suite checks coverage on fewer seeds with a looser bound.
 

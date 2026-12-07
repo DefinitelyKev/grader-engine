@@ -98,7 +98,7 @@ Two things improve on each turn. The **measurement** improves: each labelling ro
 | A new system | An adapter that writes `Episode` rows (and optional trajectories, attributes, numeric features) | Inspect AI eval logs, Isaac Lab rollouts |
 | A new judge | A command template that reads a prompt on stdin and prints JSON `{passed, score, failure_type, rationale}`; or verdicts imported from JSONL | GPT or Gemini VLM judges, a programmatic checker |
 | A new null test | A transform that derives an episode whose correct verdict is known | Reversed video, wrong camera |
-| A new failure taxonomy | `taxonomy.json` in the workspace | Agent taxonomy: wrong tool, gave up, hallucinated success |
+| A new failure taxonomy | `Workspace.set_taxonomy`, stored in the workspace | Agent taxonomy: wrong tool, gave up, hallucinated success |
 
 ## Robots and agents through one core
 

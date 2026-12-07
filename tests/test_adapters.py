@@ -101,10 +101,32 @@ def test_import_lerobot_v3_with_success_flags(ws, tmp_path):
 
 def test_import_lerobot_v21_subset_and_assume_success(ws, tmp_path):
     root = make_v21(tmp_path / "ds21", [20, 25, 30, 35])
-    res = import_lerobot(ws, str(root), "demos", episodes=[1, 3], assume_success=True, download=False)
+    res = import_lerobot(ws, str(root), "demos", episodes=[1, 3], outcome="success", download=False)
     assert res.version == "v2.1" and res.n_episodes == 2 and res.n_labels == 2
     assert [e.task for e in ws.episodes(Scope("demos"))] == ["stack", "stack"]
-    assert all(lb.labeller == "dataset" for lb in ws.labels())
+    assert all(lb.labeller == "dataset" and lb.passed for lb in ws.labels())
+
+
+def test_import_a_failure_set_with_a_neutral_task_and_shared_conditions(ws, tmp_path):
+    root = make_v21(tmp_path / "fails", [20, 25])
+    attrs = {"1": {"object": "cube"}}
+    res = import_lerobot(
+        ws,
+        str(root),
+        "teleop",
+        outcome="failure",
+        task="stack the blocks",
+        common={"setup": "lab-a", "object": "any"},
+        attributes=attrs,
+        download=False,
+    )
+    assert res.n_labels == 2 and not any(lb.passed for lb in ws.labels())
+    eps = ws.episodes(Scope("teleop"))
+    assert {e.task for e in eps} == {"stack the blocks"}
+    assert eps[0].attributes == {"setup": "lab-a", "object": "any"}
+    assert eps[1].attributes == {"setup": "lab-a", "object": "cube"}
+    with pytest.raises(ValueError):
+        import_lerobot(ws, str(root), "x", outcome="maybe", download=False)
 
 
 def test_import_lerobot_rejects_a_folder_without_metadata(ws, tmp_path):
@@ -124,7 +146,7 @@ def test_trajectory_features_count_gripper_closures():
 @pytest.mark.real_data
 @pytest.mark.skipif(not (SO101 / "meta" / "info.json").exists(), reason="SO-101 dataset not downloaded")
 def test_import_real_so101_dataset(ws):
-    res = import_lerobot(ws, str(SO101), "teleop", name="so101", assume_success=True, download=False)
+    res = import_lerobot(ws, str(SO101), "teleop", name="so101", outcome="success", download=False)
     assert res.version.startswith("v3") and res.n_episodes == 50
     e = ws.episodes(Scope("teleop"))[3]
     assert e.task == "pink lego brick into the transparent box"

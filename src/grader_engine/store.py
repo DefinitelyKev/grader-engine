@@ -15,6 +15,7 @@ from .types import REAL, Episode, Label, Scope, Verdict
 
 SCHEMA_VERSION = "1"
 DB_NAME = "engine.db"
+DATASET_LABELLER = "dataset"
 
 DEFAULT_TAXONOMY: dict[str, dict[str, str]] = {
     "approach_miss": {"stage": "approach", "description": "Never reached the object"},
@@ -358,12 +359,18 @@ class Workspace:
         ]
 
     def gold_labels(self) -> dict[str, Label]:
-        """One label per episode: an adjudicated label wins, else the majority, ties to the earliest."""
+        """One label per episode: an adjudicated label wins, else the majority, ties to the earliest.
+
+        A label that came with the dataset counts only when nobody has labelled the episode by hand: someone who
+        watched it outranks a flag or a guess from which set it was recorded into.
+        """
         by_episode: dict[str, list[Label]] = {}
         for lb in self.labels():
             by_episode.setdefault(lb.episode_id, []).append(lb)
         gold: dict[str, Label] = {}
         for eid, group in by_episode.items():
+            if any(lb.labeller != DATASET_LABELLER for lb in group):
+                group = [lb for lb in group if lb.labeller != DATASET_LABELLER]
             adjudicated = [lb for lb in group if lb.adjudicated]
             if adjudicated:
                 gold[eid] = adjudicated[-1]
@@ -401,6 +408,13 @@ class Workspace:
         for r in self.conn.execute("SELECT * FROM inclusion ORDER BY round_id"):
             out.setdefault(r["episode_id"], []).append((r["round_id"], r["pi"], bool(r["selected"])))
         return out
+
+    def round_selection(self, round_id: int) -> list[str]:
+        """The episodes a labelling round chose, in the order they were recorded."""
+        rows = self.conn.execute(
+            "SELECT episode_id FROM inclusion WHERE round_id = ? AND selected = 1 ORDER BY rowid", (round_id,)
+        ).fetchall()
+        return [r["episode_id"] for r in rows]
 
     def rounds(self) -> list[tuple[int, Scope]]:
         """Every labelling round, oldest first, with the scope it sampled from."""
