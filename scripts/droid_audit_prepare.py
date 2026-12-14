@@ -1,12 +1,4 @@
-"""Download a random sample of DROID episodes recorded as successful, for the success-label audit.
-
-DROID's video is packed into 500 MB files of about 350 episodes each, so the sample is two-stage:
-pick video files at random, then sample episodes recorded as successful (with a task instruction)
-uniformly from those files. The estimate covers the episodes in the chosen files.
-
-Usage: python scripts/droid_audit_prepare.py --out .data/droid --files 8 --n 400 --seed 0
-Writes <out>/sample.json with the chosen episode indices, and downloads only the files they need.
-"""
+"""Download a random two-stage sample of DROID recorded successes for the label audit (docs/droid-audit.md)."""
 
 from __future__ import annotations
 
@@ -16,7 +8,7 @@ import random
 from pathlib import Path
 
 import pyarrow.parquet as pq
-from huggingface_hub import HfApi, snapshot_download
+from huggingface_hub import snapshot_download
 
 REPO = "lerobot/droid_1.0.1"
 CAMERAS = ("observation.images.exterior_1_left", "observation.images.wrist_left")
@@ -57,8 +49,9 @@ def main() -> None:
     files = sorted({video_file(r) for r in rows})
     rng = random.Random(args.seed)
     chosen_files = sorted(rng.sample(files, args.files))
-    pool = [r for r in rows if video_file(r) in set(chosen_files) and eligible(r)]
-    in_files = [r for r in rows if video_file(r) in set(chosen_files)]
+    chosen = set(chosen_files)
+    in_files = [r for r in rows if video_file(r) in chosen]
+    pool = [r for r in in_files if eligible(r)]
     sample = sorted(rng.sample(pool, min(args.n, len(pool))), key=lambda r: int(r["episode_index"]))
 
     data_files = sorted({(int(r["data/chunk_index"]), int(r["data/file_index"])) for r in sample})
@@ -77,7 +70,7 @@ def main() -> None:
         "video_files": [list(cf) for cf in chosen_files],
         "downloaded_video_files": len(video_files),
         "episodes_in_files": len(in_files),
-        "recorded_success_in_files": sum(1 for r in in_files if eligible(r)),
+        "recorded_success_in_files": len(pool),
         "sampled": len(sample),
         "episodes": [int(r["episode_index"]) for r in sample],
     }
