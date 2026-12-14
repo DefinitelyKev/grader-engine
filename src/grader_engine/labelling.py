@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
 from .judges.frames import clip_span, episode_frames
-from .store import Workspace
+from .store import Workspace, labeller_view
 from .types import Label, Scope
 
 N_FRAMES = 12
@@ -94,7 +94,7 @@ class LabelServer:
                         "id": eid,
                         "task": e.artifacts.get("judge_task", e.task),
                         "policy": e.policy,
-                        "attributes": e.attributes,
+                        "attributes": labeller_view(e.attributes),
                         "label": _label_dict(lb) if lb else None,
                     }
                 )
@@ -131,7 +131,7 @@ class LabelServer:
             return {
                 "id": eid,
                 "task": e.artifacts.get("judge_task", e.task),
-                "attributes": e.attributes,
+                "attributes": labeller_view(e.attributes),
                 "fps": e.artifacts.get("fps"),
                 "cameras": cams,
                 "transcript": transcript if isinstance(transcript, str) else None,

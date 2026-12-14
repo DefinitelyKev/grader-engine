@@ -23,7 +23,7 @@ def server(ws, tmp_path) -> Iterator[tuple[str, LabelServer]]:
             f"e{i}",
             "put the cube in the bowl",
             "ckpt",
-            attributes={"object": "cube"},
+            attributes={"object": "cube", "dataset_outcome": "success"},
             artifacts={
                 "fps": 30,
                 "videos": {"observation.images.top": {"path": str(video), "from_s": i, "to_s": i + 1.0}},
@@ -71,6 +71,9 @@ def test_page_and_queue_hide_verdicts_and_other_labellers(server):
     assert all(i["label"] is None for i in state["items"])
     assert "vlm" not in raw.decode() and "someone-else" not in raw.decode()
     assert {t["name"] for t in state["taxonomy"]} >= {"grasp_miss", "placement_miss"}
+    assert all(i["attributes"] == {"object": "cube"} for i in state["items"])
+    _, _, one = get(base + "/api/episode?ep=e0")
+    assert json.loads(one)["attributes"] == {"object": "cube"}
 
 
 def test_episode_frames_and_video_ranges(server):

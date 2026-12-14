@@ -99,6 +99,39 @@ def test_import_lerobot_v3_with_success_flags(ws, tmp_path):
     assert [gold[i].passed for i in sorted(gold)] == [True, False, True]
 
 
+def test_import_lerobot_reads_droid_style_one_element_success_flags(ws, tmp_path):
+    root = make_v3(tmp_path / "droid", [20, 25], [None, None])
+    data = root / "data" / "chunk-000" / "file-000.parquet"
+    table = pq.read_table(data)
+    flags = [[True]] * 20 + [[False]] * 25
+    pq.write_table(table.append_column("is_episode_successful", pa.array(flags, pa.list_(pa.bool_()))), data)
+    res = import_lerobot(ws, str(root), "droid", name="droid", download=False)
+    assert res.n_labels == 2
+    gold = ws.gold_labels()
+    assert [gold[i].passed for i in sorted(gold)] == [True, False]
+
+
+def test_import_lerobot_audit_labels_keeps_the_claimed_outcome_as_an_attribute(ws, tmp_path):
+    root = make_v3(tmp_path / "audit", [20, 25, 30], [True, False, True])
+    res = import_lerobot(ws, str(root), "droid", name="aud", download=False, audit_labels=True)
+    assert res.n_episodes == 3 and res.n_labels == 0 and ws.labels() == []
+    outcomes = [e.attributes["dataset_outcome"] for e in ws.episodes(Scope("droid"))]
+    assert outcomes == ["success", "failure", "success"]
+
+
+def test_import_lerobot_audit_labels_with_provenance_outcome(ws, tmp_path):
+    root = make_v21(tmp_path / "prov", [20, 25])
+    import_lerobot(ws, str(root), "demos", outcome="success", download=False, audit_labels=True)
+    assert ws.labels() == []
+    assert {e.attributes["dataset_outcome"] for e in ws.episodes(Scope("demos"))} == {"success"}
+
+
+def test_import_lerobot_without_success_flags_adds_no_labels(ws, tmp_path):
+    root = make_v3(tmp_path / "plain", [20, 25], [None, None])
+    res = import_lerobot(ws, str(root), "demos", download=False)
+    assert res.n_episodes == 2 and res.n_labels == 0
+
+
 def test_import_lerobot_v21_subset_labelled_success_by_outcome(ws, tmp_path):
     root = make_v21(tmp_path / "ds21", [20, 25, 30, 35])
     res = import_lerobot(ws, str(root), "demos", episodes=[1, 3], outcome="success", download=False)

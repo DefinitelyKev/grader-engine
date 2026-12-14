@@ -96,6 +96,7 @@ def cmd_import_lerobot(ws: Workspace, args: argparse.Namespace) -> int:
         task=args.task,
         common=dict(_parse_attr(a) for a in args.attr),
         download=not args.no_download,
+        audit_labels=args.audit_labels,
     )
     print(f"Imported {res.n_episodes} episodes from {res.dataset} (LeRobot {res.version}); {res.n_labels} labels.")
     for w in res.warnings:
@@ -117,7 +118,7 @@ def cmd_export_jsonl(ws: Workspace, args: argparse.Namespace) -> int:
 def cmd_judge(ws: Workspace, args: argparse.Namespace) -> int:
     cameras = args.cameras.split(",") if args.cameras else None
     if args.claude:
-        judge = claude_judge(args.model, args.frames, cameras, agent=args.agent)
+        judge = claude_judge(args.model, args.frames, cameras, agent=args.agent, grid=args.grid)
         if args.name:
             judge.name = args.name
     else:
@@ -381,6 +382,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--attr", action="append", default=[], metavar="KEY=VALUE", help="a condition shared by every episode"
     )
     sp.add_argument("--no-download", action="store_true")
+    sp.add_argument(
+        "--audit-labels",
+        action="store_true",
+        help="keep the dataset's own outcome as the attribute dataset_outcome, not a label, to audit it",
+    )
     sp = sub.add_parser("import-jsonl")
     sp.add_argument("file")
     sp.add_argument("--system", default="agent")
@@ -401,6 +407,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--prompt-file")
     sp.add_argument("--frames", type=int, default=8)
     sp.add_argument("--cameras", help="comma-separated camera keys")
+    sp.add_argument("--grid", action="store_true", help="show each camera's frames as one tiled image")
     sp.add_argument("--limit", type=int)
     sp.add_argument("--workers", type=int, default=2)
     sp.add_argument("--rejudge", action="store_true")

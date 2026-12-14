@@ -14,6 +14,18 @@ Non-obvious traps in grader-engine. Search here before debugging anything odd.
 - **Cause:** failure sets are recorded for training failure detectors, not for blind judging, and DROID only crowd-annotated instructions for successes.
 - **Fix:** import with `--outcome failure --task "<the success set's task>"`. Skip DROID failures for judge benchmarks. Outcome by provenance is still an assumption: have a person label a sample with `label`, since a hand label outranks the dataset's.
 
+### DROID packs each camera into its own video files (14 Dec 2026)
+- **See:** a sampler that required both cameras of an episode to share one file number found 0 eligible episodes in 8 files.
+- **Cause:** in `lerobot/droid_1.0.1` every camera has its own file sequence: episode 30000 is in wrist file 56, exterior_1 file 94 and exterior_2 file 93. Only 420 of 95,658 episodes share a number by chance.
+- **Fix:** `scripts/droid_audit_prepare.py` samples by the first camera's files, then downloads whichever file holds each sampled episode for every other camera (20 files for 400 episodes across 8 exterior files).
+
+## Judges
+
+### A headless Claude judge loads every MCP server unless told not to (14 Dec 2026)
+- **See:** a Sonnet judge call on 12 small frames reported about $1.00 notional cost per episode, which drains the Max plan fast.
+- **Cause:** `claude -p` starts all of the user's MCP servers and sends their tool lists with each call. Adding `--strict-mcp-config` cut the same call to $0.11 (DROID episode 41990). Tiling each camera's frames into one image (`--grid`) brought it to $0.10 and cut latency from 11 s to 6 s, because the judge makes 2 Read calls instead of 12.
+- **Fix:** `judges/command.py` `claude_judge` passes `--strict-mcp-config` and `--disable-slash-commands`. Use `--grid` for large runs. Don't use `--bare`: it reads only `ANTHROPIC_API_KEY`, which would move the judge onto API billing.
+
 ## Statistics
 
 ### Several labelling rounds must be combined as phases, not pooled or replaced (7 Dec 2026)

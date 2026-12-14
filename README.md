@@ -63,7 +63,9 @@ grader-engine --ws .grader label --labeller kevin                        # brows
 grader-engine --ws .grader report --out report.html
 ```
 
-`label` opens a local page that plays each episode's clips and saves a label per keypress; the CSV sheet that `propose-labels` writes still works with `import-labels`. `label --disputed` queues only the labelled episodes some judge disagrees with, which is where a dataset's own labels are most likely wrong. A dataset recorded as all successes or all failures can be labelled on import with `--outcome success` or `--outcome failure`; `--task` replaces a task string that gives the outcome away, and `--attr setup=lab-a` adds a condition to every episode.
+`label` opens a local page that plays each episode's clips and saves a label per keypress; the CSV sheet that `propose-labels` writes still works with `import-labels`. `label --disputed` queues only the labelled episodes some judge disagrees with, which is where a dataset's own labels are most likely wrong. A dataset recorded as all successes or all failures can be labelled on import with `--outcome success` or `--outcome failure`; `--task` replaces a task string that gives the outcome away, and `--attr setup=lab-a` adds a condition to every episode. To audit a dataset's own success labels instead of trusting them, import with `--audit-labels`: the claimed outcome is kept as the attribute `dataset_outcome` (hidden from labellers) and only human labels count as truth.
+
+For large runs, `judge --claude --grid` shows Claude each camera's frames as one tiled image, which takes about half the time per call.
 
 `conditions.json` maps episode index to the conditions you varied, for example `{"0": {"object": "cube", "position": "far"}}`. Slicing finds which of them hurt. Any other judge works through `--command "<cmd>" --name <name>`: the engine sends the prompt on stdin and reads a JSON verdict (`{"passed": bool, "score": 0..1, "failure_type": "...", "rationale": "..."}`) from stdout.
 

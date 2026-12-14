@@ -64,6 +64,31 @@ def _save(frame: Any, path: Path, max_width: int) -> Path:
     return path
 
 
+def tile_frames(items: list[tuple[Path, float]], out_path: Path, cols: int = 3) -> Path:
+    """One grid image of frames in reading order, each stamped with its number and time.
+
+    A judge that reads one grid per camera makes one tool call instead of one per frame, at the same pixels.
+    """
+    from PIL import Image, ImageDraw
+
+    if out_path.exists():
+        return out_path
+    imgs = [Image.open(p).convert("RGB") for p, _ in items]
+    w, h = max(i.width for i in imgs), max(i.height for i in imgs)
+    cols = min(cols, len(imgs))
+    rows = -(-len(imgs) // cols)
+    sheet = Image.new("RGB", (cols * w, rows * h), "black")
+    draw = ImageDraw.Draw(sheet)
+    for k, (img, (_, t)) in enumerate(zip(imgs, items)):
+        x, y = (k % cols) * w, (k // cols) * h
+        sheet.paste(img, (x, y))
+        label = f"{k + 1}  t={t:.1f}s"
+        draw.rectangle((x, y, x + 8 + 7 * len(label), y + 16), fill="black")
+        draw.text((x + 4, y + 3), label, fill="white")
+    sheet.save(out_path, quality=90)
+    return out_path
+
+
 def episode_frames(
     ws: Workspace, episode: Episode, n: int = 8, cameras: list[str] | None = None
 ) -> dict[str, list[tuple[Path, float]]]:

@@ -6,14 +6,15 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ..store import DATASET_LABELLER, Workspace
+from ..store import AUDITED_OUTCOME, DATASET_LABELLER, Workspace
 from ..types import Episode, Label
 
 STATE_KEY = "observation.state"
 ACTION_KEY = "action"
-SUCCESS_KEYS = ("next.success", "success")
+SUCCESS_KEYS = ("next.success", "success", "is_episode_successful")
 
 
 @dataclass
@@ -87,7 +88,13 @@ def _frames(root: Path, info: dict[str, Any], meta: list[dict[str, Any]], v3: bo
         idx = table.column("episode_index").to_numpy()
         for c in cols:
             col = table.column(c)
-            arr = np.array(col.to_pylist(), dtype=float) if c in (STATE_KEY, ACTION_KEY) else col.to_numpy()
+            if c in (STATE_KEY, ACTION_KEY):
+                arr = np.array(col.to_pylist(), dtype=float)
+            elif pa.types.is_list(col.type) or pa.types.is_fixed_size_list(col.type):
+                # Scalar features stored as one-element lists, as in DROID.
+                arr = np.array([v[0] if v else None for v in col.to_pylist()])
+            else:
+                arr = col.to_numpy()
             for ep in np.unique(idx):
                 by_ep.setdefault(int(ep), {}).setdefault(c, []).append(arr[idx == ep])
     out: dict[int, dict[str, np.ndarray]] = {}
@@ -164,6 +171,7 @@ def import_lerobot(
     common: dict[str, Any] | None = None,
     download: bool = True,
     system: str = "robot",
+    audit_labels: bool = False,
 ) -> ImportResult:
     """Import a LeRobot dataset (v2.x or v3.0) of rollouts as episodes of `policy`.
 
@@ -172,6 +180,8 @@ def import_lerobot(
         (curated demonstrations, or a set of failures). A per-frame success flag in the data wins over it.
     task: the task to show judges instead of the dataset's own, for task strings that give the outcome away.
     common: conditions shared by every episode, such as the setup, merged under the per-episode ones.
+    audit_labels: keep the dataset's own outcome as the attribute `dataset_outcome` instead of a label, so the
+        dataset's labels are what gets measured rather than taken as truth.
     """
     if outcome not in (None, "success", "failure"):
         raise ValueError(f"outcome must be 'success' or 'failure', not {outcome!r}")
@@ -213,6 +223,13 @@ def import_lerobot(
         else:
             ep_task = next(iter(tasks.values()), "")
         traj_ref = ws.save_trajectory(eid, states, fps, names)
+        succ_key = next((k for k in SUCCESS_KEYS if k in f), None)
+        claimed = bool(np.any(f[succ_key])) if succ_key is not None else None
+        if claimed is None and outcome is not None:
+            claimed = outcome == "success"
+        audit_attr = (
+            {AUDITED_OUTCOME: "success" if claimed else "failure"} if audit_labels and claimed is not None else {}
+        )
         eps.append(
             Episode(
                 id=eid,
@@ -220,7 +237,7 @@ def import_lerobot(
                 policy=policy,
                 system=system,
                 source=f"lerobot:{dataset}",
-                attributes={**(common or {}), **attributes.get(str(idx), {})},
+                attributes={**(common or {}), **attributes.get(str(idx), {}), **audit_attr},
                 features=trajectory_features(states, actions, names, fps),
                 artifacts={
                     "dataset": dataset,
@@ -231,9 +248,10 @@ def import_lerobot(
                 },
             )
         )
-        succ_key = next((k for k in SUCCESS_KEYS if k in f), None)
+        if audit_labels:
+            continue
         if succ_key is not None:
-            labels.append(Label(eid, bool(np.any(f[succ_key])), labeller=DATASET_LABELLER))
+            labels.append(Label(eid, bool(claimed), labeller=DATASET_LABELLER))
         elif outcome is not None:
             labels.append(Label(eid, outcome == "success", labeller=DATASET_LABELLER, notes=f"{outcome} by provenance"))
     ws.add_episodes(eps)

@@ -11,7 +11,7 @@ from pathlib import Path
 from ..store import Workspace
 from ..types import Episode
 from .base import JudgeResult, parse_verdict
-from .frames import episode_frames
+from .frames import episode_frames, tile_frames
 
 ROBOT_PROMPT = """You are judging whether a robot completed a manipulation task.
 
@@ -77,6 +77,7 @@ class CommandJudge:
     timeout_s: float = 300.0
     drop_env: tuple[str, ...] = ()
     failure_types: list[str] = field(default_factory=list)
+    grid: bool = False
 
     def render(self, ws: Workspace, episode: Episode) -> tuple[str, Path]:
         task = episode.artifacts.get("judge_task", episode.task)
@@ -84,8 +85,17 @@ class CommandJudge:
         frames = episode_frames(ws, episode, self.n_frames, self.cameras) if episode.artifacts.get("videos") else {}
         lines = []
         for cam, items in frames.items():
-            lines.append(f"Camera {cam}:")
-            lines.extend(f"- t={t:6.2f}s: {path.resolve()}" for path, t in items)
+            if self.grid:
+                sheet = tile_frames(items, items[0][0].with_name(items[0][0].stem.rsplit("_", 1)[0] + "_grid.jpg"))
+                times = ", ".join(f"{t:.2f}s" for _, t in items)
+                lines.append(
+                    f"Camera {cam}: one image holding all {len(items)} frames, numbered left to right then top to "
+                    f"bottom, at t = {times}:"
+                )
+                lines.append(f"- {sheet.resolve()}")
+            else:
+                lines.append(f"Camera {cam}:")
+                lines.extend(f"- t={t:6.2f}s: {path.resolve()}" for path, t in items)
         workdir = next(iter(frames.values()))[0][0].parent if frames else ws.root
         transcript = episode.artifacts.get("transcript", "")
         if isinstance(transcript, str) and transcript and Path(transcript).is_file():
@@ -126,9 +136,16 @@ class CommandJudge:
 
 
 def claude_judge(
-    model: str = "sonnet", n_frames: int = 8, cameras: list[str] | None = None, agent: bool = False
+    model: str = "sonnet",
+    n_frames: int = 8,
+    cameras: list[str] | None = None,
+    agent: bool = False,
+    grid: bool = False,
 ) -> CommandJudge:
-    """Claude as a judge through headless Claude Code, on the signed-in plan rather than API billing."""
+    """Claude as a judge through headless Claude Code, on the signed-in plan rather than API billing.
+
+    MCP servers are skipped (`--strict-mcp-config`): a judge needs none, and their tool lists cost tokens.
+    """
     command = [
         "claude",
         "-p",
@@ -143,12 +160,15 @@ def claude_judge(
         "--permission-mode",
         "dontAsk",
         "--no-session-persistence",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
     ]
     if not agent:
         command += ["--allowedTools", "Read"]
     cams = "all" if cameras is None else "+".join(cameras)
     return CommandJudge(
-        name=f"claude-{model}" + ("" if agent else f"-f{n_frames}-{cams}"),
+        name=f"claude-{model}" + ("" if agent else f"-f{n_frames}-{cams}" + ("-grid" if grid else "")),
+        grid=grid and not agent,
         command=command,
         version="1",
         prompt=AGENT_PROMPT if agent else ROBOT_PROMPT,

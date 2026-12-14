@@ -17,6 +17,7 @@ from grader_engine.judges import (
     null_episode,
     parse_verdict,
     run_judge,
+    tile_frames,
 )
 from grader_engine.types import Episode, Label, Scope
 
@@ -108,6 +109,36 @@ def test_claude_judge_is_headless_schema_bound_and_off_api_billing():
     assert agent.command[agent.command.index("--tools") + 1] == "" and "{transcript}" in agent.prompt
 
 
+def test_claude_judge_skips_mcp_servers_and_names_grid_variants():
+    j = claude_judge("sonnet", n_frames=6, cameras=["cam"], grid=True)
+    assert "--strict-mcp-config" in j.command and j.grid
+    assert j.name == "claude-sonnet-f6-cam-grid"
+    assert not claude_judge(agent=True, grid=True).grid
+
+
+def test_tile_frames_builds_one_numbered_grid(tmp_path):
+    video = _two_episode_video(tmp_path / "v.mp4")
+    frames = extract_frames(video, 0.0, 2.0, 5, tmp_path / "f", "c")
+    sheet = tile_frames(frames, tmp_path / "f" / "c_grid.jpg", cols=3)
+    from PIL import Image
+
+    img = Image.open(sheet)
+    assert img.size == (3 * 64, 2 * 48)
+    assert _red(sheet) and img.convert("RGB").getpixel((64 + 32, 48 + 24))[2] > 100
+    single = Image.open(tile_frames(frames[:1], tmp_path / "f" / "one.jpg"))
+    assert single.size == (64, 48)
+
+
+def test_grid_prompt_lists_one_image_per_camera(ws, tmp_path):
+    video = _two_episode_video(tmp_path / "v.mp4")
+    refs = {cam: {"path": str(video), "from_s": 0.0, "to_s": 2.0} for cam in ("front", "wrist")}
+    e = Episode("ep", "pick", "p", artifacts={"videos": refs})
+    prompt, _ = claude_judge("sonnet", n_frames=4, grid=True).render(ws, e)
+    assert prompt.count("_grid.jpg") == 2 and "numbered left to right" in prompt
+    plain, _ = claude_judge("sonnet", n_frames=4).render(ws, e)
+    assert "_grid.jpg" not in plain and plain.count(".jpg") == 8
+
+
 def test_agent_prompt_reads_a_transcript_file(ws, tmp_path):
     transcript = tmp_path / "t.txt"
     transcript.write_text("user: refund please\nagent: done")
@@ -181,6 +212,14 @@ def test_null_episodes_are_labelled_failures_by_construction(ws):
         null_episode(parent, "task_swap")
     with pytest.raises(ValueError):
         null_episode(parent, "mirror")
+
+
+def test_null_episode_limit_spreads_parents_across_the_scope(ws):
+    ws.add_episodes([Episode(f"e{i:02d}", "pick", "p") for i in range(10)])
+    made = make_null_episodes(ws, Scope("p"), ["static"], only_successes=False, limit=3)
+    assert [e.parent_id for e in made] == ["e00", "e03", "e06"]
+    everything = make_null_episodes(ws, Scope("p"), ["truncate"], only_successes=False, limit=50)
+    assert len(everything) == 10
 
 
 @pytest.mark.real_data

@@ -9,7 +9,7 @@ import numpy as np
 
 from ..measure.data import ScopeData, load_scope
 from ..measure.predict import build_predictor
-from ..store import Workspace
+from ..store import Workspace, labeller_view
 from ..types import Label, Scope
 
 SHEET_FIELDS = [
@@ -162,7 +162,7 @@ def write_sheet(ws: Workspace, proposal: Proposal, path: str | Path) -> Path:
                     "policy": e.policy,
                     "task": e.task,
                     "video": _video_ref(e.artifacts),
-                    "attributes": json.dumps(e.attributes, sort_keys=True),
+                    "attributes": json.dumps(labeller_view(e.attributes), sort_keys=True),
                     "outcome": "",
                     "failure_type": "",
                     "failure_step": "",

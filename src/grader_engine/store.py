@@ -16,6 +16,14 @@ from .types import REAL, Episode, Label, Scope, Verdict
 SCHEMA_VERSION = "1"
 DB_NAME = "engine.db"
 DATASET_LABELLER = "dataset"
+# The outcome a dataset claims, kept as an attribute when that claim is what is being audited.
+AUDITED_OUTCOME = "dataset_outcome"
+
+
+def labeller_view(attributes: dict[str, Any]) -> dict[str, Any]:
+    """Attributes safe to show a labeller: everything but the outcome under audit, which would anchor them."""
+    return {k: v for k, v in attributes.items() if k != AUDITED_OUTCOME}
+
 
 DEFAULT_TAXONOMY: dict[str, dict[str, str]] = {
     "approach_miss": {"stage": "approach", "description": "Never reached the object"},

@@ -57,8 +57,9 @@ def make_null_episodes(
     """Create null episodes from real ones (by default, ones labelled successful) and label them failures."""
     gold = ws.gold_labels()
     parents = [e for e in ws.episodes(scope) if not only_successes or (e.id in gold and gold[e.id].passed)]
-    if limit is not None:
-        parents = parents[:limit]
+    if limit is not None and len(parents) > limit:
+        # Evenly spaced, so a limited run still covers every scene rather than the first few.
+        parents = [parents[i * len(parents) // limit] for i in range(limit)]
     made: list[Episode] = []
     for t in transforms:
         made.extend(null_episode(p, t, decoy_task, fraction) for p in parents)

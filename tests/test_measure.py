@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -104,10 +105,12 @@ def test_no_labels_gives_judge_rate_with_warning(ws):
 def test_sheet_roundtrip_and_validation(ws, tmp_path):
     simulate(ws, n_per_policy=30, seed=7, trajectories=False)
     prop = propose_labels(ws, Scope("ckpt-a"), 5, seed=0)
+    first = ws.episode(prop.episode_ids[0])
+    ws.add_episodes([replace(first, attributes={**first.attributes, "dataset_outcome": "success"})])
     sheet = write_sheet(ws, prop, tmp_path / "s.csv")
     rows = list(csv.DictReader(sheet.open(encoding="utf-8")))
     assert [r["episode_id"] for r in rows] == prop.episode_ids
-    assert "vlm" not in sheet.read_text()
+    assert "vlm" not in sheet.read_text() and "dataset_outcome" not in sheet.read_text()
     rows[0]["outcome"], rows[1]["outcome"], rows[1]["failure_type"] = "yes", "fail", "grasp_slip"
     with sheet.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
