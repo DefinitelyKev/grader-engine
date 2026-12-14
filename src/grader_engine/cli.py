@@ -218,7 +218,7 @@ def _print_estimate(res: Any) -> None:
             f"  {e.n_episodes} episodes, {e.n_labels} labels ({res.design}); effective n {e.n_eff:.0f}; judge worth {res.judge_value:.0f} labels"
         )
     else:
-        print(f"Success: {pct(e.value, 1)} uncorrected (no labels yet)")
+        print(f"Success: {pct(e.value, 1)} uncorrected (judges' mean score; no labels yet)")
     for judge, rate in res.judge_rates.items():
         print(f"  judge raw {judge}: {pct(rate, 1)}")
     for w in res.warnings:

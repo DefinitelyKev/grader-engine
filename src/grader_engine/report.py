@@ -71,7 +71,9 @@ def to_markdown(r: dict[str, Any]) -> str:
             f"using {est['predictor']}."
         )
     else:
-        lines.append(f"**{pct(e['value'])}, uncorrected.** No human labels yet: this is the judge's raw rate.")
+        lines.append(
+            f"**{pct(e['value'])}, uncorrected.** No human labels yet: this is the judges' mean success probability."
+        )
     lines.append("")
     rows = [["Corrected (judge + labels)", pct(e["value"], 1), ci(e["ci_low"], e["ci_high"]), f"{e['n_eff']:.0f}"]]
     if est["labels_only"]:

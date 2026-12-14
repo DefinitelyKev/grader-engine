@@ -62,7 +62,7 @@ def _measurement(est: EstimateResult, target: float) -> list[Recommendation]:
                 "label",
                 0.95,
                 "Label a first batch of episodes",
-                "There are no human labels, so the success rate is the judge's raw rate with no correction. "
+                "There are no human labels, so the success rate is the judges' mean score with no correction. "
                 "Run `propose-labels` for a batch of 20 to 30.",
                 {"judge_rates": est.judge_rates},
             )

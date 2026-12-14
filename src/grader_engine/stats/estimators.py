@@ -164,7 +164,10 @@ def rectified_mean(
             method="judge-only",
             lam=1.0,
             variance=math.nan,
-            warnings=["No human labels: this is the judge's raw rate, not a corrected estimate."],
+            warnings=[
+                "No human labels: this is the judges' mean success probability (their scores), not a corrected "
+                "estimate."
+            ],
         )
     for ph in design.phases:
         p = ph.pi[ph.sel]
