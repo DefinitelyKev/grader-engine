@@ -17,6 +17,12 @@ The core idea: a judge's raw pass rate is biased by its mistakes, and human labe
 ## Install
 
 ```bash
+pip install "grader-engine[video,hub]"
+```
+
+From a clone, for development:
+
+```bash
 python -m venv .venv
 .venv/Scripts/python -m pip install -e ".[video,hub]"   # add ,dev for tests
 ```
