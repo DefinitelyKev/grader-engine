@@ -2,11 +2,11 @@
 
 ## Summary
 
-DROID (`lerobot/droid_1.0.1`, 95,658 teleoperated Franka episodes) marks 78,864 episodes as successful. This audit measures how many of those really succeeded. A random sample of 400 recorded successes was judged by Claude Sonnet from two cameras, and a person labelled 150 of them chosen at random.
+DROID (`lerobot/droid_1.0.1`, 95,658 teleoperated Franka episodes) marks 78,864 episodes as successful. This audit measures how many of those really succeeded. A random sample of 400 recorded successes was judged by Claude Sonnet from two cameras, and a person labelled 190 of them in two rounds.
 
-**About 5% of DROID's recorded successes are failures.** The corrected success rate among recorded successes is 94.8% (95% CI 90% to 97%), so the false-success rate is 5.2% (3% to 10%). Scaled to DROID's 78,864 recorded successes, that is roughly 4,000 episodes (2,400 to 7,900) labelled successful that are not. The interval covers the 8 sampled video files; see the sampling section.
+**About 6% of DROID's recorded successes are failures.** The corrected success rate among recorded successes is 93.6% (95% CI 89% to 96%), so the false-success rate is 6.4% (3.7% to 10.7%). Scaled to DROID's 78,864 recorded successes, that is roughly 5,000 episodes (2,950 to 8,400) labelled successful that are not. The interval covers the 8 sampled video files; see the sampling section.
 
-The judge alone would have overstated the problem: it failed 12% of the 400. Against the human labels it is too strict, rejecting 13 of 142 real successes (9%), mostly multi-step tasks it thought unfinished and switches or taps where 6 frames cannot show a state change. It caught 6 of the 8 real failures. It never passed a frozen clip (0 of 60) and passed 1 of 60 clips cut at 30% of their length, so it is watching rather than guessing.
+The judge alone would have overstated the problem: it failed 12% of the 400. Against the human labels it is too strict, rejecting 23 of 174 real successes, mostly multi-step tasks it thought unfinished and switches or taps where 6 frames cannot show a state change. It caught 12 of the 16 real failures. It never passed a frozen clip (0 of 60) and passed 1 of 60 clips cut at 30% of their length, so it is watching rather than guessing.
 
 ## What is being measured
 
@@ -88,16 +88,42 @@ The two failures the judge passed are the hard kind: a direction relative to the
 
 With this few failures the judge adds little over the labels alone (it is worth 17 extra labels, and both estimates are 94.7% to 94.8%). Its value is in choosing what to label next: 6 of the 19 judge failures in round 1 were real failures (32%), against 2 of 131 judge passes (1.5%).
 
-Episode 62904 ("Put the apple plush toy in the green bowl") is worth a second look: the judge's last frames show the apple in the wooden tray, and it was labelled a success.
+Episode 62904 ("Put the apple plush toy in the green bowl") was re-checked against the full video after round 1 and stays a success: the judge's 6 frames missed the end of the episode.
 
-## Next: round 2 narrows the interval
+## Round 2: 40 targeted labels (15 Dec 2026)
 
-Round 2 holds 40 more episodes, chosen with probabilities that favour where the judge has been wrong (16 of the 40 are judge failures; 29 judge failures are still unlabelled). The engine combines the rounds as phases with their own inclusion probabilities, so the estimate stays unbiased.
+Round 2 held 40 more episodes, chosen with probabilities that favour where the judge has been wrong (16 of the 40 were judge failures). The engine combines the rounds as phases, each with its own inclusion probabilities, so the estimate stays unbiased even though round 2 oversampled likely failures.
 
-```bash
-grader-engine --ws runs/droid-audit label --labeller kevin
-grader-engine --ws runs/droid-audit estimate --policy droid-teleop --judge claude-sonnet-f6-observation.images.exterior_1_left+observation.images.wrist_left-grid
+| | Judge passed | Judge failed | Total |
+| --- | --- | --- | --- |
+| Round 2, human: success | 22 | 10 | 32 |
+| Round 2, human: failure | 2 | 6 | 8 |
+| Both rounds, human: success | 151 | 23 | 174 |
+| Both rounds, human: failure | 4 | 12 | 16 |
+
+```text
+Success: 93.6%  (95% CI 89% to 96%)  corrected
+  labels only: 93.4% (89% to 96%)
+  400 episodes, 190 labels (active); effective n 202; judge worth 11 labels
+  judge raw: 88.0%
 ```
+
+The 8 failures found in round 2:
+
+| Episode | Instruction | Failure type | Judge |
+| --- | --- | --- | --- |
+| 42237 | Press a button on the microwave | approach miss | passed (0.90) |
+| 68443 | Throw the yellow packet in the bin | placement miss | passed (0.68) |
+| 49382 | Pour the contents of the cup into the bowl | incomplete | failed |
+| 6444 | Turn off the fourth adapter switch from the right on the extension cable | wrong object | failed |
+| 6479 | Remove a white and orange pen from the far right drawer compartment and place it on top of the oven | wrong object | failed |
+| 6659 | Open the drawer and put a lid on the drawer | placement miss | failed |
+| 68290 | Pick up the bottles from the counter and put them in the box | incomplete | failed |
+| 82989 | Close the wooden box | approach miss | failed |
+
+The estimate moved from 94.8% to 93.6% because round 2 found failures at the rate the judge predicted for its failed episodes; the interval stayed about 7 points wide because the extra failures add variance. Narrowing it to about 4 points would take labelling most of the 400, or a larger sample. For the headline, 6% (4% to 11%) is enough.
+
+Across both rounds, the judge's confident passes are rarely wrong: 4 of 155 judge passes were real failures (2.6%), against 12 of 35 judge failures (34%). Two of those 4 were button presses and a throw, where the frames show the arm near the target but not the result.
 
 ## Reproduce
 
