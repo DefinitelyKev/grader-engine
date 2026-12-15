@@ -149,7 +149,7 @@ async function show(i) {
   if (cams.length) body.push(el("div", { class: "cams" }, ...cams));
   if (episode.transcript) body.push(el("pre", { class: "transcript", text: episode.transcript }));
   if (!cams.length && !episode.transcript) body.push(el("div", { class: "empty", text: "This episode has no video or transcript." }));
-  body.push(el("p", { class: "help", text: "S success · F failure · 1–9 failure type · click a frame to mark where it went wrong · Space play/pause · ← → move · Esc leaves the notes box" }));
+  body.push(el("p", { class: "help", text: "S success · F failure · 1–9 failure type · click a frame to mark where it went wrong · Space play/pause · ← → move · Enter saves a note" }));
   $("main").replaceChildren(...body);
   markStep();
   $("status").textContent = lb ? "Saved" : "";
@@ -159,19 +159,33 @@ function markStep() {
   document.querySelectorAll(".strip button").forEach((b) => b.classList.toggle("marked", step !== null && Number(b.dataset.step) === step));
 }
 
-async function save(outcome, advance = true) {
+// Saves run one at a time, so a note saved on leaving the box can't land after the label that follows it.
+// The episode and fields are read when the save is asked for, not when it runs.
+let saving = Promise.resolve();
+function save(outcome, advance = true) {
   const it = state.items[current];
   if (!it) return;
   setChoice(outcome);
   const body = { episode_id: it.id, outcome, failure_type: outcome === "failure" ? $("ftype").value || null : null,
                  failure_step: outcome === "failure" ? step : null, notes: $("notes").value };
+  saving = saving.then(() => saveNow(it, body, advance));
+}
+
+function saveNote() {
+  const it = state?.items[current];
+  if (!it) return;
+  if (it.label) { if (($("notes").value.trim() || null) !== (it.label.notes || null)) save(it.label.outcome, false); }
+  else if ($("notes").value.trim()) $("status").textContent = "Note kept: press S or F to save it with a label";
+}
+
+async function saveNow(it, body, advance) {
   $("status").textContent = "Saving…";
   try {
     const res = await api("/api/label", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     it.label = res.label;
     $("status").textContent = "Saved";
     renderQueue();
-    if (advance) {
+    if (advance && state.items[current] === it) {
       const next = state.items.findIndex((x, j) => j > current && !x.label);
       if (next >= 0) show(next); else if (state.items.every((x) => x.label)) $("status").textContent = "All labelled. Close this tab and run `estimate`.";
     }
@@ -180,7 +194,7 @@ async function save(outcome, advance = true) {
 
 document.addEventListener("keydown", (ev) => {
   if (ev.target.matches("input, select, textarea") || ev.ctrlKey || ev.metaKey || ev.altKey) {
-    if (ev.key === "Escape") ev.target.blur();
+    if (ev.key === "Escape" || (ev.key === "Enter" && ev.target.id === "notes")) ev.target.blur();
     return;
   }
   const k = ev.key.toLowerCase();
@@ -197,6 +211,7 @@ document.addEventListener("keydown", (ev) => {
 });
 $("ok").addEventListener("click", () => save("success"));
 $("bad").addEventListener("click", () => { setChoice("failure"); save("failure", false); });
+$("notes").addEventListener("change", saveNote);
 $("ftype").addEventListener("change", () => { if ($("bad").getAttribute("aria-pressed") === "true") save("failure"); });
 
 (async () => {
