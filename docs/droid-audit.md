@@ -2,11 +2,11 @@
 
 ## Summary
 
-DROID (`lerobot/droid_1.0.1`, 95,658 teleoperated Franka episodes) marks 78,864 episodes as successful. This audit measures how many of those really succeeded. A random sample of 400 recorded successes was judged by Claude Sonnet from two cameras; human labels on 150 of them will turn the judge's verdicts into a corrected rate with a confidence interval.
+DROID (`lerobot/droid_1.0.1`, 95,658 teleoperated Franka episodes) marks 78,864 episodes as successful. This audit measures how many of those really succeeded. A random sample of 400 recorded successes was judged by Claude Sonnet from two cameras, and a person labelled 150 of them chosen at random.
 
-Before any human labels, the judge fails **48 of the 400 recorded successes (12%)**. Some look like real mislabels, for example episode 62904, where the apple ends in the wooden tray instead of the green bowl. Others are judge uncertainty from small, sparse frames. The judge never passed a frozen clip (0 of 60) and passed 1 of 60 clips cut at 30% of their length, so it is watching rather than guessing.
+**About 5% of DROID's recorded successes are failures.** The corrected success rate among recorded successes is 94.8% (95% CI 90% to 97%), so the false-success rate is 5.2% (3% to 10%). Scaled to DROID's 78,864 recorded successes, that is roughly 4,000 episodes (2,400 to 7,900) labelled successful that are not. The interval covers the 8 sampled video files; see the sampling section.
 
-The 12% is not the answer. It is the judge's view, and the judge is wrong sometimes. The answer comes from labelling round 1 (150 episodes, chosen at random), after which `estimate` reports the corrected rate.
+The judge alone would have overstated the problem: it failed 12% of the 400. Against the human labels it is too strict, rejecting 13 of 142 real successes (9%), mostly multi-step tasks it thought unfinished and switches or taps where 6 frames cannot show a state change. It caught 6 of the 8 real failures. It never passed a frozen clip (0 of 60) and passed 1 of 60 clips cut at 30% of their length, so it is watching rather than guessing.
 
 ## What is being measured
 
@@ -51,24 +51,53 @@ The one cut clip the judge passed is episode 42018, "Remove one square of tissue
 
 The judge's failure types for the 48: incomplete 31, placement miss 8, approach miss 4, wrong object 3, grasp miss 2. Multi-step instructions fail more often: 7 of the 29 instructions with "then" or a comma (24%), against 12% overall.
 
-Reading the 48 reasons, they fall into three groups:
+The judge's reasons fall into three groups: real failures it stated with low scores, partial completion of multi-step tasks ("put the bottles in the bag" with bottles still on the counter), and switches, dials and taps where 6 frames at 180x320 cannot show a state change. Round 1 showed the second and third groups are mostly the judge being wrong.
 
-- **Likely real failures**, stated with low scores: an apple released into a wooden tray instead of the green bowl (62904, score 0.02), a cloth left beside the bowl it should cover (65874), a cup still full of beans after "pour the contents into the bowl" (49382).
-- **Partial completion of multi-step tasks**: bottles left on the counter after "put the bottles in the bag" (42165), markers still in the box (42224).
-- **Judge uncertainty**: switches, dials and taps where 6 frames at 180x320 cannot show a state change (78884 "turn on the desk lamp", 49459 "turn the top dial"). These are the cases where the judge is most likely wrong and a person watching the video is most needed.
+A few instructions are garbled ("Open the drawer and pot a lid on the drawer", 6659), which makes "success" itself unclear. Labellers judge the evident intent and say so in the notes.
 
-A few instructions are garbled ("Open the drawer and pot a lid on the drawer", 6659), which makes "success" itself unclear. Labellers should judge the evident intent and say so in the notes.
+## Round 1: 150 human labels (15 Dec 2026)
 
-## Next: label round 1
+Round 1 held 150 of the 400 episodes, chosen uniformly at random (inclusion probability 0.375 each), because the engine chooses uniformly while no labels exist. Kevin labelled them in the label page, watching both cameras at full frame rate, blind to DROID's claim and the judge's verdict.
 
-Round 1 holds 150 of the 400 episodes, chosen uniformly at random (inclusion probability 0.375 each): the engine chooses uniformly while no labels exist. 19 of the 150 are judge failures.
+| | Judge passed | Judge failed | Total |
+| --- | --- | --- | --- |
+| Human: success | 129 | 13 | 142 |
+| Human: failure | 2 | 6 | 8 |
+
+```text
+Success: 94.8%  (95% CI 90% to 97%)  corrected
+  labels only: 94.7% (90% to 97%)
+  400 episodes, 150 labels; effective n 172; judge worth 17 labels
+  judge raw: 88.0%
+```
+
+The 8 real failures:
+
+| Episode | Instruction | What went wrong | Judge |
+| --- | --- | --- | --- |
+| 42161 | Remove the lid from the cooker | lid slipped back, still on the cooker | failed |
+| 49345 | Pour the fries out of the black pot and onto the grey plate | a fry landed off the plate | failed |
+| 49348 | Put three bottles in the cardboard box and put it in the colourless bowl | took bottles out of the box instead | failed |
+| 6614 | Move the kettle in the sink to the right | never grasped the kettle | failed |
+| 68390 | Remove the orange ring from the crate and put it on the pile of rings on the left | ring placed beside the pile | failed |
+| 83037 | Move the bottle slightly near the sink | moved paper towels, not the bottle | failed |
+| 62796 | Move the white mug forward | moved it towards the camera, not forward of the robot | passed (0.72) |
+| 65837 | Use the silver spoon to stir the contents of the blue bowl closer to the edge | spoon slipped | passed (0.50) |
+
+The two failures the judge passed are the hard kind: a direction relative to the robot rather than the camera, and a stir that sparse frames cannot show. Both came with middling scores (0.72, 0.50), which the corrected estimate uses.
+
+With this few failures the judge adds little over the labels alone (it is worth 17 extra labels, and both estimates are 94.7% to 94.8%). Its value is in choosing what to label next: 6 of the 19 judge failures in round 1 were real failures (32%), against 2 of 131 judge passes (1.5%).
+
+Episode 62904 ("Put the apple plush toy in the green bowl") is worth a second look: the judge's last frames show the apple in the wooden tray, and it was labelled a success.
+
+## Next: round 2 narrows the interval
+
+Round 2 holds 40 more episodes, chosen with probabilities that favour where the judge has been wrong (16 of the 40 are judge failures; 29 judge failures are still unlabelled). The engine combines the rounds as phases with their own inclusion probabilities, so the estimate stays unbiased.
 
 ```bash
 grader-engine --ws runs/droid-audit label --labeller kevin
 grader-engine --ws runs/droid-audit estimate --policy droid-teleop --judge claude-sonnet-f6-observation.images.exterior_1_left+observation.images.wrist_left-grid
 ```
-
-The label page plays both cameras at full frame rate. Judge the instruction as written (or its evident intent when garbled). S marks success and F failure, with a failure type. Labels save as you go, so `estimate` can be run at any point. A second round from `propose-labels` then targets the episodes where the judge is least reliable.
 
 ## Reproduce
 
@@ -84,6 +113,9 @@ grader-engine --ws runs/droid-audit null-test --policy droid-teleop --transforms
 grader-engine --ws runs/droid-audit judge --claude --model sonnet --frames 6 --grid --cameras $J --kind null --workers 3
 grader-engine --ws runs/droid-audit propose-labels --policy droid-teleop \
   --judge claude-sonnet-f6-observation.images.exterior_1_left+observation.images.wrist_left-grid --budget 150 --seed 0
+# after round 1 is labelled
+grader-engine --ws runs/droid-audit propose-labels --policy droid-teleop \
+  --judge claude-sonnet-f6-observation.images.exterior_1_left+observation.images.wrist_left-grid --budget 40 --seed 1
 ```
 
 `runs/` and `.data/` are not committed.
