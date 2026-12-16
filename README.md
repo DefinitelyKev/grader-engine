@@ -88,12 +88,11 @@ A second, harder benchmark of real failures is written up in `docs/judge-benchma
 ## Development
 
 ```bash
-.venv/Scripts/python -m pytest              # unit, statistical and end-to-end tests
+.venv/Scripts/python scripts/check.py       # everything CI checks: Black, Ruff, mypy and the tests
 .venv/Scripts/python -m pytest -m real_data # only the tests on the downloaded SO-101 dataset (they also run in the full suite when it is present)
-.venv/Scripts/python -m black src tests
-.venv/Scripts/python -m mypy src
+git config core.hooksPath .githooks         # once per clone: run check.py before every push
 ```
 
-CI runs the tests, Black and mypy on Linux and Windows on every push, then builds the package and runs the installed wheel. To release, bump `version` in `pyproject.toml` and push a matching tag (`git tag v0.1.0 && git push origin v0.1.0`); `.github/workflows/release.yml` publishes to PyPI by trusted publishing, once a pending publisher for this repository is set up on pypi.org.
+CI runs `scripts/check.py` on Linux and Windows on every push, then builds the package and runs the installed wheel. A release publishes only after the same CI passes on the tagged commit. To release, bump `version` in `pyproject.toml` and push a matching tag (`git tag v0.1.0 && git push origin v0.1.0`); `.github/workflows/release.yml` publishes to PyPI by trusted publishing, once a pending publisher for this repository is set up on pypi.org.
 
 Docs: `docs/design.md` (what and why), `docs/architecture.md` (components and dependencies), `docs/system-design.md` (schema, algorithms, workflows, failure modes), `docs/judge-benchmark.md` (Claude judges on real SO-101 failures).

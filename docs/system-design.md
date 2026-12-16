@@ -232,7 +232,7 @@ An inconclusive gate is not a pass. CI should block or ask for a labelling round
 
 ## Testing
 
-`pytest` runs 92 tests in about a minute. CI (`.github/workflows/ci.yml`) runs them with Black and mypy on Linux (Python 3.11 and 3.13) and Windows (3.13), then builds the package, checks it with `twine` and runs the installed wheel.
+`pytest` runs 92 tests in about a minute. CI (`.github/workflows/ci.yml`) runs `scripts/check.py` (Black, Ruff, mypy and the tests) on Linux (Python 3.11 and 3.13) and Windows (3.13), then builds the package, checks it with `twine` and runs the installed wheel.
 
 | File | Covers |
 | --- | --- |

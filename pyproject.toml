@@ -33,7 +33,7 @@ Issues = "https://github.com/DefinitelyKev/grader-engine/issues"
 [project.optional-dependencies]
 video = ["av>=12", "pillow>=10"]
 hub = ["huggingface_hub>=0.24"]
-dev = ["pytest>=8", "black>=24", "mypy>=1.10", "av>=12", "pillow>=10", "huggingface_hub>=0.24", "build>=1.2", "twine>=5"]
+dev = ["pytest>=8", "black>=24", "mypy>=1.10", "ruff>=0.14", "av>=12", "pillow>=10", "huggingface_hub>=0.24", "build>=1.2", "twine>=5"]
 
 [project.scripts]
 grader-engine = "grader_engine.cli:main"
@@ -44,6 +44,10 @@ packages = ["src/grader_engine"]
 [tool.black]
 line-length = 120
 target-version = ["py311"]
+
+[tool.ruff.lint]
+select = ["E9", "F", "B", "PLE"]
+ignore = ["B905"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
